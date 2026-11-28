@@ -23,31 +23,32 @@ It reverses one decision from that plan on purpose. Its message inventory says o
 - **`PlacedTabs`**, which remembers the tabs `createTabs` has already placed, so the `chrome.tabs.onCreated` path does not group them a second time.
 - **Sidebar methods** (`SpaceTabManagerApi`): `createTabs`, `assignTabToSpace` and `requestGrouping`. The raw `queue-tab-for-grouping` message is gone.
 - **Background methods:** `queueNewTab` for `chrome.tabs.onCreated`, `forgetTab` for `chrome.tabs.onRemoved`, and `renameSpaceGroups`, which retitles a renamed space's group in every window (D1).
+- **The orchestration** (migration step 1): `getSpaceForTab`, `setActiveTabAndSpace`, `handleTabActivated` (the `onActivated` follow logic), `onTabGroupChanged` (the group-change handler from `onUpdated`) and `unlinkTab`, which the group-change handler and the bookmark-delete listener (G1) share. `TabHistoryManager` takes `spaceTabManager` in place of the two `background.ts` functions. The raw `set-active-tab-and-space` handler still exists and forwards to `setActiveTabAndSpace`.
 
-It reads the active space, the space list and the pinned check through callbacks (`SpaceTabDeps`), not by holding the other managers.
+`SpaceTabDeps` holds the two stores, `SpaceWindowStateManager` and `TabSpaceRegistry`, directly, since step 3 absorbs them. The space list and the tab-link checks come in as callbacks, so it holds no reference to `SpaceManager` or `TabAssociationManager`.
 
 ### The half that is left
 
-These pieces answer the same two questions, which space a window shows and which space a tab belongs to, and they are still spread over two managers and `background.ts`:
+These pieces answer the same two questions, which space a window shows and which space a tab belongs to. They are still separate managers, or messages around them. The orchestration below has moved into `SpaceTabManager` with step 1 and is described here as it works:
 
 - **`SpaceWindowStateManager`** (`src/managers/impl/spaceWindowStateManager.ts`) owns the per-window active space. It stores one `SpaceWindowState` (`{ activeSpaceId: string }`) per window in session storage under `spaceWindowState_{windowId}`, and the sidebar mirrors it through `spaceWindowStateProxy`.
 - **`TabSpaceRegistry`** (`src/managers/impl/tabSpaceRegistry.ts`) owns a per-window map from tab id to space id, in session storage under `bg_tabSpaces`. The sidebar writes to it through `tabSpaceRegistryProxy` when it opens a bookmark tab, links an existing tab to a bookmark, moves a bookmark to another space, and when undo links a tab again. The sidebar never reads it. Since G4, it reports each registration to `TabAssociationManager.noteTabSpace`, which copies the space into the association backup, so the startup restore can register the tab again after a restart.
-- **`getSpaceForTab(windowId, tabId)`** (a function in `background.ts`) works out a tab's space. It returns `undefined` for a pinned-site tab, then tries the tab's live Chrome group (matched to a space by title), then the registry, and finally returns `undefined` for an ungrouped tab, which callers treat as "All".
-- **`setActiveTabAndSpace(tabId)`** (a function in `background.ts`) activates a tab, calls `getSpaceForTab`, switches the window's active space if needed, and broadcasts `tab-activated` with `explicit: true` so the sidebar scrolls.
-- **The `chrome.tabs.onActivated` listener** repeats `setActiveTabAndSpace`'s "resolve the space, maybe switch" logic inline, with the extra rule that the "Follow active tab" setting can turn it off, and then broadcasts a passive `tab-activated`.
-- **The group-change handler** in `chrome.tabs.onUpdated`. A bookmark tab that leaves every group is unlinked from its bookmark, decided from the link alone (G3). A tab that joins a group is unlinked when the group's space differs from the tab's registered space, which needs the registry because Chrome reports only the new group (G4).
+- **`getSpaceForTab(windowId, tabId)`** (now on `SpaceTabManager`) works out a tab's space. It returns `undefined` for a pinned-site tab, then tries the tab's live Chrome group (matched to a space by title), then the registry, and finally returns `undefined` for an ungrouped tab, which callers treat as "All".
+- **`setActiveTabAndSpace(tabId)`** (now on `SpaceTabManager`) activates a tab, calls `getSpaceForTab`, switches the window's active space if needed, and broadcasts `tab-activated` with `explicit: true` so the sidebar scrolls.
+- **The `chrome.tabs.onActivated` follow logic** (now `handleTabActivated`) repeats `setActiveTabAndSpace`'s "resolve the space, maybe switch" logic inline, with the extra rule that the "Follow active tab" setting can turn it off, and then broadcasts a passive `tab-activated`.
+- **The group-change handler** (now `onTabGroupChanged`, called from `chrome.tabs.onUpdated`). A bookmark tab that leaves every group is unlinked from its bookmark, decided from the link alone (G3). A tab that joins a group is unlinked when the group's space differs from the tab's registered space, which needs the registry because Chrome reports only the new group (G4).
 
-Because the two orchestration functions live in `background.ts` and not on a manager, `TabHistoryManager` cannot import them (`background.ts` already imports it, so that would be circular). It works around this with `TabHistoryDeps`, an interface of those two functions that `background.ts` passes in at construction.
+Before step 1, the two orchestration functions lived in `background.ts`, so `TabHistoryManager` could not import them (`background.ts` already imports it, so that would have been circular). It worked around this with `TabHistoryDeps`, an interface of those two functions that `background.ts` passed in. It now gets `spaceTabManager` itself.
 
-The sidebar still reaches this orchestration through raw messages that bypass the manager and proxy layer:
+Before step 2, the sidebar reached this orchestration through raw messages that bypassed the manager and proxy layer:
 
-| Raw message | Direction | Senders and receivers |
+| Raw message | Direction | Now |
 |---|---|---|
-| `set-active-tab-and-space` | sidebar to background, request and reply | sent by `useFollowActiveTab.ts`, `AudioTabsDropdown.tsx`, `App.tsx` and three in-panel test actions in `tests/inpanel/actions.ts` |
-| `tab-activated` (`SpaceMessageAction.TAB_ACTIVATED`) | background to every context | received by `useFollowActiveTab.ts` |
-| `TAB_GROUP_TITLE_SET` (uses `type`, not `action`) | `SpaceTabManager` to every context | received by `useTabGroups.ts` |
+| `set-active-tab-and-space` | sidebar to background, request and reply | `spaceTabManagerProxy.setActiveTabAndSpace`, from `useFollowActiveTab.ts` (the "show active tab" button), `AudioTabsDropdown.tsx`, `App.tsx` and three in-panel test actions |
+| `tab-activated` (`SpaceMessageAction.TAB_ACTIVATED`) | background to every context | the `SpaceTabManager_msg_tabActivated` broadcast, which `useFollowActiveTab.ts` receives through `spaceTabManagerProxy.onTabActivated` |
+| `TAB_GROUP_TITLE_SET` (uses `type`, not `action`) | `SpaceTabManager` to every context | unchanged, received by `useTabGroups.ts`. See "Out of scope" |
 
-`AudioTabsDropdown`, `App` and one test action still pass a `skipHistory: false` field that background has not read for a long time, which is a small sign of what happens to hand-written message shapes nobody type-checks.
+Three of the old senders passed a `skipHistory: false` field that background had not read for a long time, which is a small sign of what happens to hand-written message shapes nobody type-checks. `SpaceMessageAction` is deleted.
 
 ## What is wrong with the current layout
 
@@ -231,8 +232,8 @@ For the registry fallback, say the user opens a bookmark from the Work space's f
 
 Each step leaves the extension working. Run the in-panel test runner after each one.
 
-1. **Move the orchestration into `SpaceTabManager`, background only.** Add `getSpaceForTab`, `setActiveTabAndSpace`, `handleTabActivated` and `onTabGroupChanged`, holding the existing `SpaceWindowStateManager` and `TabSpaceRegistry` instances, which stay routed for now. Switch `TabHistoryManager` to the new instance and slim down the `background.ts` listeners. Nothing changes on the wire yet, and the raw `set-active-tab-and-space` handler just forwards to the new class.
-2. **Route the orchestration messages.** Add the proxy methods `setActiveTabAndSpace` and `onTabActivated` and the `tabActivated` broadcast. Move every raw sender and receiver in the table above over to them, including the in-panel test actions, then delete the flat handler and `SpaceMessageAction`.
+1. **Move the orchestration into `SpaceTabManager`, background only.** Done. All cases passed after it, except B.3d, a new case for a gap in close-tab undo that step 1 did not touch. Add `getSpaceForTab`, `setActiveTabAndSpace`, `handleTabActivated` and `onTabGroupChanged`, holding the existing `SpaceWindowStateManager` and `TabSpaceRegistry` instances, which stay routed for now. Switch `TabHistoryManager` to the new instance and slim down the `background.ts` listeners. Nothing changes on the wire yet, and the raw `set-active-tab-and-space` handler just forwards to the new class.
+2. **Route the orchestration messages.** Done. All 96 cases passed after it, except B.3d, the close-tab undo gap noted under step 1. Add the proxy methods `setActiveTabAndSpace` and `onTabActivated` and the `tabActivated` broadcast. Move every raw sender and receiver in the table above over to them, including the in-panel test actions, then delete the flat handler and `SpaceMessageAction`.
 3. **Absorb the two managers.** Turn `SpaceWindowStateManager` into `WindowActiveSpaces` and remove routing from `TabSpaceRegistry`. Move `getState`, `setActiveSpace` and `registerTab` onto `SpaceTabManager`, the mirror onto `spaceTabManagerProxy`, and the registry and association callbacks onto `SpaceTabManager`. Update `SpacesContext`, `useSpaceWindowState`, `SpaceNavigatorApp`, `AudioTabsDropdown`, `BookmarkTabsContext` and `tabOperations`, then delete the two old proxies, their `shared/*Api.ts` files and their `ManagerId` entries. This step touches the most working code, so if it runs into trouble, stopping after step 2 still leaves a sensible layout.
 
 ## Verification

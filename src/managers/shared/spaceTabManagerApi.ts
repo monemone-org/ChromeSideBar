@@ -9,6 +9,10 @@
 // a new tab into a Chrome group. See
 // docs/decisions/2026-11-23-new-tab-grouping-two-writers.md for why a tab the
 // sidebar creates has to be placed there too, rather than by the sidebar.
+// It also activates a tab together with its space, and announces every tab
+// activation so the sidebar can scroll to it.
+
+import { ManagerId, makeManagerActionId } from '../proxies/messageRouting';
 
 /** One tab for createTabs to open. */
 export interface NewTab
@@ -42,6 +46,30 @@ export interface CreatedTabs
 }
 
 /**
+ * Broadcast on every tab activation, so the sidebar showing that window can
+ * scroll the tab into view. Sent from two places:
+ * - handleTabActivated, for passive activations (Chrome switched tabs on its
+ *   own). The sidebar applies the "Follow active tab" setting to these.
+ * - setActiveTabAndSpace, for explicit user actions (history navigation and
+ *   its keyboard shortcuts, audio quick-jump, the "show active tab" button),
+ *   flagged explicit. The sidebar always scrolls for these, whatever the
+ *   setting says. This is the only scroll signal the history shortcuts have,
+ *   since chrome.commands never reaches the sidebar.
+ */
+export const SPACE_TAB_TAB_ACTIVATED = makeManagerActionId(ManagerId.SPACE_TAB, 'tabActivated');
+
+/** Payload of SPACE_TAB_TAB_ACTIVATED. */
+export interface TabActivated
+{
+  windowId: number;
+  tabId: number;
+  // Whether the activation switched the window to another space
+  spaceSwitched: boolean;
+  // Set for activations the user asked for directly, which always scroll
+  explicit?: boolean;
+}
+
+/**
  * The subset of SpaceTabManager the sidebar can call.
  */
 export interface SpaceTabManagerApi
@@ -61,4 +89,12 @@ export interface SpaceTabManagerApi
    * has no group by the time the queue reaches it.
    */
   requestGrouping(windowId: number, tabId: number): void;
+
+  /**
+   * Activates a tab and switches its window to the tab's space, whatever the
+   * "Follow active tab" setting says, then broadcasts an explicit
+   * SPACE_TAB_TAB_ACTIVATED so the sidebar scrolls to it. Throws when the tab
+   * cannot be activated.
+   */
+  setActiveTabAndSpace(tabId: number): Promise<void>;
 }

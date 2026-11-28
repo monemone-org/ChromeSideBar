@@ -74,12 +74,12 @@ export function activateTabNative(tabRef: string): TestStep
 }
 
 // ---------------------------------------------------------------------------
-// Section C.2 "explicit action" triggers. Each sends the exact message its
-// toolbar button sends, so they run the real production path rather than a
-// copy of it. All of them bottom out in background.ts's setActiveTabAndSpace
+// Section C.2 "explicit action" triggers. Each makes the exact call its
+// toolbar button makes, so they run the real production path rather than a
+// copy of it. All of them bottom out in SpaceTabManager.setActiveTabAndSpace
 // (history navigation reaches it via historyManager.navigate/navigateToIndex),
 // which switches space regardless of the "Follow active tab" setting and
-// broadcasts TAB_ACTIVATED with explicit:true - that flag is what makes
+// broadcasts the tab activation with explicit:true - that flag is what makes
 // useFollowActiveTab scroll even under 'off' mode.
 // ---------------------------------------------------------------------------
 
@@ -93,7 +93,7 @@ export function showActiveTab(): TestStep
     {
       const [activeTab] = await chrome.tabs.query({ active: true, windowId: ctx.windowId });
       if (activeTab?.id === undefined) throw new Error('no active tab in the test window');
-      await chrome.runtime.sendMessage({ action: 'set-active-tab-and-space', tabId: activeTab.id });
+      await spaceTabManagerProxy.setActiveTabAndSpace(activeTab.id);
     },
   };
 }
@@ -130,7 +130,7 @@ export function audioQuickJump(): TestStep
       const targetTabId = playingTabIds[0] ?? historyTabIds[0];
       if (targetTabId === undefined) throw new Error('background reports no audible tab - did the "click Play" step actually start playback?');
 
-      await chrome.runtime.sendMessage({ action: 'set-active-tab-and-space', tabId: targetTabId, skipHistory: false });
+      await spaceTabManagerProxy.setActiveTabAndSpace(targetTabId);
     },
   };
 }
@@ -155,7 +155,7 @@ export function selectAudioTabFromDropdown(tabRef: string): TestStep
       const listed = [...playingTabIds, ...historyTabIds];
       if (!listed.includes(tabId)) throw new Error(`tab "${tabRef}" (id ${tabId}) isn't in the audio dropdown's list - it wouldn't be selectable`);
 
-      await chrome.runtime.sendMessage({ action: 'set-active-tab-and-space', tabId, skipHistory: false });
+      await spaceTabManagerProxy.setActiveTabAndSpace(tabId);
     },
   };
 }

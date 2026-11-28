@@ -1426,7 +1426,7 @@ export const TabList = ({ onPin, onPinMultiple, tabGroupDisplayOrder = 'groupsFi
   const endOfListRef = useRef<HTMLDivElement>(null);
 
   // Auto-scroll to the active tab is handled centrally by useFollowActiveTab
-  // (driven by TAB_ACTIVATED messages from background.ts)
+  // (driven by SpaceTabManager's tab-activation broadcasts)
 
   // Sensors are now configured in UnifiedDndContext
 

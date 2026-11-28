@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import { Globe, Volume2 } from 'lucide-react';
 import * as DropdownMenu from './menu/DropdownMenu';
 import { useFontSize } from '../contexts/FontSizeContext';
+import { spaceTabManagerProxy } from '../managers/proxies/spaceTabManagerProxy';
 
 export interface AudioTabsDropdownProps
 {
@@ -20,16 +21,16 @@ export const AudioTabsDropdown = ({
   {
     if (tab.id === undefined) return;
 
-    // Use the unified message to activate tab and switch space atomically
-    // This handles: tab activation, space lookup, space switching, and history
-    // The background broadcasts SpaceWindowStateManager's "changed" message to
-    // update SpacesContext (via spaceWindowStateProxy), and an explicit
-    // TAB_ACTIVATED that scrolls the tab (or bookmark) into view
-    await chrome.runtime.sendMessage({
-      action: 'set-active-tab-and-space',
-      tabId: tab.id,
-      skipHistory: false
-    });
+    // Activates the tab and switches to its space in one call. This handles
+    // tab activation, space lookup, space switching, and history. Background
+    // broadcasts SpaceWindowStateManager's "changed" message to update
+    // SpacesContext (via spaceWindowStateProxy), and an explicit tab
+    // activation that scrolls the tab (or bookmark) into view
+    try
+    {
+      await spaceTabManagerProxy.setActiveTabAndSpace(tab.id);
+    }
+    catch { /* The tab may have closed since the list was built */ }
   }, []);
 
   // Render a tab row as dropdown item

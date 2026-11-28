@@ -42,9 +42,9 @@ export interface ParsedManagerAction
 
 /**
  * Splits a wire action back into its manager and method halves, or returns
- * undefined if this isn't a manager-routed message at all (orchestration
- * messages like 'set-active-tab-and-space' keep their flat names and are
- * handled directly in background.ts).
+ * undefined if this isn't a manager-routed message at all (the few raw
+ * messages left, such as the test hooks and the Brave TAB_GROUP_TITLE_SET
+ * workaround, are handled on their own).
  *
  * Splits on the FIRST separator only, so a method name containing the
  * separator can't shift the boundary.

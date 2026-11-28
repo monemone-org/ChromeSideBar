@@ -1,21 +1,10 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { useSpacesContext } from '../contexts/SpacesContext';
 import { useBookmarkTabsContext } from '../contexts/BookmarkTabsContext';
-import { SpaceMessageAction } from '../utils/spaceMessages';
 import { FollowActiveTabMode } from '../utils/followActiveTab';
 import { scrollToBookmark, scrollToTab } from '../utils/scrollHelpers';
-
-// Shape of the TAB_ACTIVATED message broadcast by background.ts on tab
-// activation (see spaceMessages.ts). `explicit` marks activations the user
-// asked for directly, which always scroll.
-interface TabActivatedMessage
-{
-  action?: string;
-  windowId?: number;
-  tabId?: number;
-  spaceSwitched?: boolean;
-  explicit?: boolean;
-}
+import { spaceTabManagerProxy } from '../managers/proxies/spaceTabManagerProxy';
+import { TabActivated } from '../managers/shared/spaceTabManagerApi';
 
 // Returns a function that scrolls the sidebar row for a tab into view,
 // routing to the right list: Arc-style bookmark tabs render in BookmarkTree
@@ -63,9 +52,9 @@ export function useScrollToActiveTab(): () => void
 // scrolls the tab into view. Used by the "show active tab" toolbar button, so it
 // works from any space and in any follow mode.
 //
-// Sends the same background message the audio quick-jump and history navigation
-// use; the scroll then arrives as an explicit TAB_ACTIVATED broadcast, so this
-// does not scroll by hand.
+// Makes the same SpaceTabManager call the audio quick-jump and history
+// navigation make; the scroll then arrives as an explicit tab-activation
+// broadcast, so this does not scroll by hand.
 export function useShowActiveTab(): () => void
 {
   const { windowId } = useSpacesContext();
@@ -78,18 +67,19 @@ export function useShowActiveTab(): () => void
       const tabId = tabs[0]?.id;
       if (tabId === undefined) return;
 
-      chrome.runtime.sendMessage({ action: 'set-active-tab-and-space', tabId }).catch(() =>
+      spaceTabManagerProxy.setActiveTabAndSpace(tabId).catch(() =>
       {
-        // Background may be restarting - nothing useful to do
+        // The tab may have closed, or background may be restarting - nothing
+        // useful to do
       });
     });
   }, [windowId]);
 }
 
 // Implements the "Follow active tab" setting, and owns all auto-scrolling.
-// background.ts announces tab activations with a TAB_ACTIVATED message saying
-// whether the activation switched the sidebar's space, and whether the user
-// asked for it directly.
+// SpaceTabManager announces each tab activation (spaceTabManagerProxy's
+// onTabActivated), saying whether the activation switched the sidebar's space,
+// and whether the user asked for it directly.
 //
 // Explicit activations (history navigation and its keyboard shortcuts, audio
 // quick-jump, "show active tab" button) always scroll. For passive ones, where
@@ -97,7 +87,7 @@ export function useShowActiveTab(): () => void
 // - 'space-and-scroll': scroll on every activation
 // - 'space': scroll only when the activation switched the space
 // - 'off': never scroll
-// Space switching itself is handled by background.ts.
+// Space switching itself is handled by SpaceTabManager in background.
 export function useFollowActiveTab(mode: FollowActiveTabMode): void
 {
   const { windowId } = useSpacesContext();
@@ -111,25 +101,23 @@ export function useFollowActiveTab(mode: FollowActiveTabMode): void
   {
     if (!windowId) return;
 
-    const handleMessage = (message: TabActivatedMessage) =>
+    const handleActivation = (activation: TabActivated) =>
     {
-      if (message.action !== SpaceMessageAction.TAB_ACTIVATED) return;
-      if (message.windowId !== windowId || message.tabId === undefined) return;
+      if (activation.windowId !== windowId) return;
 
       // The mode governs passive activations only; anything the user asked for
       // directly (history navigation, audio jump, toolbar button) always scrolls
-      const shouldScroll = message.explicit
+      const shouldScroll = activation.explicit
         || mode === 'space-and-scroll'
-        || (mode === 'space' && message.spaceSwitched);
+        || (mode === 'space' && activation.spaceSwitched);
 
       if (shouldScroll)
       {
-        scrollToTabItem(message.tabId);
+        scrollToTabItem(activation.tabId);
       }
     };
 
-    chrome.runtime.onMessage.addListener(handleMessage);
-    return () => chrome.runtime.onMessage.removeListener(handleMessage);
+    return spaceTabManagerProxy.onTabActivated(handleActivation);
   }, [mode, windowId, scrollToTabItem]);
 
   // Scroll to the active tab once when the sidebar opens. Waits for the

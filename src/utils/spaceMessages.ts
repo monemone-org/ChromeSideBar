@@ -1,5 +1,7 @@
 // =============================================================================
-// Space-related messages between background.ts and SpacesContext.tsx
+// Space types shared between background.ts and the sidebar. The messages that
+// used to be listed here now belong to the managers in src/managers/ - see
+// src/managers/proxies/messageRouting.ts.
 // =============================================================================
 
 // chrome.storage.local key for the array of Space definitions
@@ -27,55 +29,6 @@ export const ALL_SPACE: Space = {
   color: 'grey',
   bookmarkFolderPath: '',
 };
-
-// =============================================================================
-// Message Actions
-// =============================================================================
-
-/**
- * Message action types for space-related communication.
- *
- * SpaceWindowState is managed by SpaceWindowStateManager in background.ts and
- * routed through spaceWindowStateProxy - see src/managers/proxies/messageRouting.ts
- * and src/managers/proxies/spaceWindowStateProxy.ts. Its messages are no longer listed
- * here as flat actions.
- * Space definitions are managed by SpaceManager in background.ts and routed
- * through spaceManagerProxy the same way. SpacesContext.tsx holds a read-only
- * mirror that syncs via that proxy, not via the flat actions below.
- *
- * Tab associations belong to TabAssociationManager the same way, and it is
- * background that breaks an association when a tracked tab is dragged into
- * another space's group, rather than any message from here.
- *
- * What remains here is the one orchestration broadcast that no single manager
- * owns.
- */
-export const SpaceMessageAction = {
-  // ─────────────────────────────────────────────────────────────────────────
-  // Background → Sidebar
-  // ─────────────────────────────────────────────────────────────────────────
-
-  /**
-   * background.ts → useFollowActiveTab.ts
-   *
-   * Announce a tab activation so the sidebar can scroll the tab into view.
-   *
-   * Sent from two places:
-   * - the onActivated listener, for passive activations (Chrome switched tabs on
-   *   its own). The sidebar applies the "Follow active tab" setting to these.
-   * - setActiveTabAndSpace, for explicit user actions (history navigation and its
-   *   keyboard shortcuts, audio quick-jump, "show active tab" button), flagged
-   *   with explicit: true. The sidebar always scrolls for these, whatever the
-   *   setting says. This is the only scroll signal hotkey-driven navigation has,
-   *   since chrome.commands never reaches the sidebar.
-   *
-   * Payload: { windowId: number, tabId: number, spaceSwitched: boolean, explicit?: boolean }
-   */
-  TAB_ACTIVATED: 'tab-activated',
-} as const;
-
-// Type for the action values
-export type SpaceMessageActionType = typeof SpaceMessageAction[keyof typeof SpaceMessageAction];
 
 // =============================================================================
 // Shared Types

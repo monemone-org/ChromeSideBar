@@ -1,4 +1,5 @@
-// SpaceTabManager - puts tabs into their space's Chrome group.
+// SpaceTabManager - which space a window shows, which space a tab belongs to,
+// and putting tabs into their space's Chrome group.
 //
 // Background-side implementation of shared/spaceTabManagerApi.ts. The sidebar
 // reaches it through proxies/spaceTabManagerProxy.ts; the routing vocabulary
@@ -10,17 +11,26 @@
 // somewhere specific is created here too, through createTabs, so the two can
 // no longer race - see docs/decisions/2026-11-23-new-tab-grouping-two-writers.md.
 //
-// This is the first slice of the SpaceTabManager in
-// docs/decisions/2026-09-22-space-tab-manager.md. The active-space state, the
-// tab-space registry and the orchestration functions stay where they are for
-// now; this class reads what it needs from them through SpaceTabDeps.
+// It also owns the orchestration that used to be functions in background.ts:
+// resolving a tab's space (getSpaceForTab), activating a tab and switching to
+// its space (setActiveTabAndSpace), following the active tab
+// (handleTabActivated), and unlinking a bookmark tab that leaves its space
+// (onTabGroupChanged).
+//
+// This is step 1 of docs/decisions/2026-09-22-space-tab-manager.md. The
+// active-space state (SpaceWindowStateManager) and the tab-space registry
+// (TabSpaceRegistry) are still their own routed managers; this class holds
+// them through SpaceTabDeps until step 3 turns them into internal stores.
 
 import { ManagerId, RoutedManager } from '../proxies/messageRouting';
-import { CreatedTabs, NewTab, SpaceTabManagerApi, TabPlacement } from '../shared/spaceTabManagerApi';
+import { CreatedTabs, NewTab, SPACE_TAB_TAB_ACTIVATED, SpaceTabManagerApi, TabActivated, TabPlacement } from '../shared/spaceTabManagerApi';
 import { TestGateName } from '../shared/backgroundTestHooksApi';
 import { backgroundTestHooks } from './backgroundTestHooks';
 import { Space } from '../../utils/spaceMessages';
 import { toChromeColor } from '../../utils/groupColors';
+import { FOLLOW_ACTIVE_TAB_KEY, parseFollowActiveTabMode } from '../../utils/followActiveTab';
+import type { SpaceWindowStateManager } from './spaceWindowStateManager';
+import type { TabSpaceRegistry } from './tabSpaceRegistry';
 
 // Workaround: chrome.tabGroups.update() sets title/color internally but
 // chrome.tabGroups.query() returns stale data until manual collapse/expand.
@@ -28,16 +38,22 @@ import { toChromeColor } from '../../utils/groupColors';
 const ISSUE_52949_WORKAROUND = true;
 
 /**
- * What this manager reads from the state it does not own. Passed in as
- * callbacks rather than as the other managers, so it holds no references to
- * them.
+ * What this manager works with. The two stores are held directly, since this
+ * class takes them over in step 3 of the plan. The space list and the tab
+ * links belong to managers that stay separate, so those come as callbacks
+ * and this class holds no references to SpaceManager or TabAssociationManager.
  */
 export interface SpaceTabDeps
 {
-  // The window's active space id, 'all' when it shows every tab
-  getActiveSpace(windowId: number): string | undefined;
-  getSpace(spaceId: string): Space | undefined;
+  // window -> active space ('all' when it shows every tab)
+  windowStates: SpaceWindowStateManager;
+  // window -> tab -> registered space
+  registry: TabSpaceRegistry;
+  getSpaces(): readonly Space[];
   isPinnedManagedTab(windowId: number, tabId: number): boolean;
+  isBookmarkManagedTab(windowId: number, tabId: number): boolean;
+  // Break a tab's bookmark link, leaving the tab open as a regular tab
+  deassociate(windowId: number, tabId: number): void;
 }
 
 /** One request to put an existing tab into a space's group. */
@@ -209,6 +225,12 @@ export class SpaceTabManager implements RoutedManager, SpaceTabManagerApi
         this.requestGrouping(message.windowId as number, message.tabId as number);
         return undefined;
 
+      case 'setActiveTabAndSpace':
+        // Awaited, so the proxy's promise settles once the tab is active, and
+        // a failure reaches the caller as a rejection
+        await this.setActiveTabAndSpace(message.tabId as number);
+        return undefined;
+
       default:
         throw new Error(`${this.managerId}: unknown method "${method}"`);
     }
@@ -242,6 +264,44 @@ export class SpaceTabManager implements RoutedManager, SpaceTabManagerApi
   requestGrouping(windowId: number, tabId: number): void
   {
     this.#queueActiveSpaceRequest(windowId, tabId, false);
+  }
+
+  /**
+   * Activates a tab and switches its window to the tab's space.
+   *
+   * Used by explicit user actions (audio quick-jump, audio tabs list, the
+   * "show active tab" toolbar button, the history shortcuts), so it always
+   * switches space regardless of the "Follow active tab" setting - that
+   * setting only governs passive following in handleTabActivated.
+   *
+   * The space switch is done here rather than left to onActivated: when the
+   * requested tab is already the active one, Chrome fires no onActivated, so
+   * relying on that side effect would silently do nothing. When the tab
+   * really does change, onActivated still fires but finds the space already
+   * correct.
+   */
+  async setActiveTabAndSpace(tabId: number): Promise<void>
+  {
+    // Activate the tab. background's onActivated listener adds it to history.
+    const tab = await chrome.tabs.update(tabId, { active: true });
+    if (!tab.windowId) throw new Error(`tab ${tabId} has no window`);
+
+    // Switch to the tab's space, unless the window shows "All", where every
+    // tab is already visible
+    const destinationSpaceId = await this.getSpaceForTab(tab.windowId, tabId);
+    const currentSpaceId = this.#deps.windowStates.getActiveSpace(tab.windowId);
+    let spaceSwitched = false;
+    if (destinationSpaceId && currentSpaceId !== 'all' && currentSpaceId !== destinationSpaceId)
+    {
+      this.#deps.windowStates.setActiveSpace(tab.windowId, destinationSpaceId);
+      spaceSwitched = true;
+    }
+
+    // Flagged explicit so the sidebar scrolls regardless of the "Follow
+    // active tab" setting. This is the only scroll signal for keyboard
+    // shortcuts, which never reach the sidebar, and for the "show active
+    // tab" button, whose target is already active so onActivated never fires.
+    this.#announceTabActivated(tab.windowId, tabId, spaceSwitched, true);
   }
 
   // ---------------------------------------------------------------------------
@@ -305,19 +365,168 @@ export class SpaceTabManager implements RoutedManager, SpaceTabManagerApi
     });
   }
 
-  /** chrome.tabs.onRemoved's entry point: a closed tab needs no placed-tab entry. */
-  forgetTab(tabId: number): void
+  /** chrome.tabs.onRemoved's entry point: a closed tab needs no registry or placed-tab entry. */
+  forgetTab(windowId: number, tabId: number): void
   {
+    this.#deps.registry.unregister(windowId, tabId);
     this.#placedTabs.forget(tabId);
+  }
+
+  /**
+   * The space a tab belongs to right now, or undefined for "no space to
+   * switch to". Priority: pinned check, then the live Chrome group, then the
+   * registry.
+   *
+   * Pinned-site tabs are excluded first and unconditionally: pins live in the
+   * global pinned bar, not any one space's bookmark folder, and are meant to
+   * stay reachable without a space switch even if the tab gets dragged into a
+   * space's Chrome group.
+   *
+   * The Chrome group comes next because it is the tab's current ground truth.
+   * The registry is only a fallback for a tab with no live group, such as the
+   * brief window after a bookmark tab is created and before it is grouped.
+   * An ungrouped tab with no registered space returns undefined, which
+   * callers treat as "All".
+   */
+  async getSpaceForTab(windowId: number, tabId: number): Promise<string | undefined>
+  {
+    // A plain in-memory lookup - no yield point on a path every tab
+    // activation walks
+    if (this.#deps.isPinnedManagedTab(windowId, tabId)) return undefined;
+
+    // The live Chrome group, matched to a space by its title
+    try
+    {
+      const tab = await chrome.tabs.get(tabId);
+      if (tab.groupId && tab.groupId !== chrome.tabGroups.TAB_GROUP_ID_NONE)
+      {
+        const group = await chrome.tabGroups.get(tab.groupId);
+        const space = this.#findSpaceByName(group.title);
+        if (space) return space.id;
+      }
+    }
+    catch { /* Tab may not exist */ }
+
+    // No live group to consult: fall back to the registry
+    return this.#deps.registry.getSpace(windowId, tabId);
+  }
+
+  /**
+   * chrome.tabs.onActivated's follow logic, after the history push: switch
+   * the window to the newly active tab's space, unless the "Follow active
+   * tab" setting is off or the window shows "All", then announce the
+   * activation so the sidebar can scroll. The sidebar decides whether to
+   * scroll from the follow mode and spaceSwitched.
+   */
+  async handleTabActivated(windowId: number, tabId: number): Promise<void>
+  {
+    const destinationSpaceId = await this.getSpaceForTab(windowId, tabId);
+
+    // 'off' disables space switching (and the sidebar skips scrolling)
+    const followResult = await chrome.storage.local.get([FOLLOW_ACTIVE_TAB_KEY]);
+    const followMode = parseFollowActiveTabMode(followResult[FOLLOW_ACTIVE_TAB_KEY]);
+
+    // Switch to the tab's space, unless following is off or the window shows "All"
+    let spaceSwitched = false;
+    const currentSpaceId = this.#deps.windowStates.getActiveSpace(windowId);
+    if (followMode !== 'off' && destinationSpaceId && currentSpaceId !== 'all' && currentSpaceId !== destinationSpaceId)
+    {
+      this.#deps.windowStates.setActiveSpace(windowId, destinationSpaceId);
+      spaceSwitched = true;
+    }
+
+    this.#announceTabActivated(windowId, tabId, spaceSwitched, false);
+  }
+
+  /**
+   * Turns a bookmark tab into a regular tab: the tab stays open, its bookmark
+   * shows as unloaded, and its registry entry goes. Straight to the link's
+   * owner rather than a message to a sidebar that may not be open; the
+   * owner's own broadcast tells whichever sidebars are around (see G2/A.3).
+   * Also what background's chrome.bookmarks.onRemoved listener calls for the
+   * tab of a deleted bookmark (G1).
+   */
+  unlinkTab(windowId: number, tabId: number): void
+  {
+    this.#deps.registry.unregister(windowId, tabId);
+    this.#deps.deassociate(windowId, tabId);
+  }
+
+  /**
+   * chrome.tabs.onUpdated's entry point when a tab's group changed. A
+   * bookmark tab that is no longer in its space becomes a regular tab: the
+   * tab stays open, and its bookmark shows as unloaded. It then gets its
+   * space from its live group (see getSpaceForTab), so its registry entry
+   * goes too.
+   *
+   * - Left every group (Chrome's "Remove from group", ungrouping the whole
+   *   group): a tab in no group is in no space, so it cannot be in its
+   *   bookmark's space. Decided from the link alone, without the registry,
+   *   so it also covers a tab that undo or the startup restore linked
+   *   without registering a space (G3). Pinned-site tabs are kept ungrouped
+   *   on purpose and have no bookmark link, so they are left alone.
+   * - Joined a group: Chrome reports only the new group, so whether the tab
+   *   left its own space needs the space it was registered with (G4).
+   */
+  async onTabGroupChanged(windowId: number, tabId: number, groupId: number): Promise<void>
+  {
+    // Left every group
+    if (groupId === chrome.tabGroups.TAB_GROUP_ID_NONE)
+    {
+      if (this.#deps.isBookmarkManagedTab(windowId, tabId))
+      {
+        this.unlinkTab(windowId, tabId);
+      }
+      return;
+    }
+
+    // Joined a group: compare the group's space with the registered one
+    const registeredSpaceId = this.#deps.registry.getSpace(windowId, tabId);
+    if (!registeredSpaceId) return;
+
+    const group = await chrome.tabGroups.get(groupId);
+    const currentSpaceId = this.#findSpaceByName(group.title)?.id;
+    if (currentSpaceId !== registeredSpaceId)
+    {
+      this.unlinkTab(windowId, tabId);
+    }
   }
 
   // ---------------------------------------------------------------------------
   // Internals
   // ---------------------------------------------------------------------------
 
+  #findSpaceById(spaceId: string): Space | undefined
+  {
+    return this.#deps.getSpaces().find(s => s.id === spaceId);
+  }
+
+  // A space by its name, which is also its Chrome group's title
+  #findSpaceByName(name: string | undefined): Space | undefined
+  {
+    if (!name) return undefined;
+    return this.#deps.getSpaces().find(s => s.name === name);
+  }
+
+  /** Tells every sidebar a tab became active, so the one showing its window can scroll to it. */
+  #announceTabActivated(windowId: number, tabId: number, spaceSwitched: boolean, explicit: boolean): void
+  {
+    const activation: TabActivated = {
+      windowId,
+      tabId,
+      spaceSwitched,
+      // Left out for passive activations, as background always sent them
+      ...(explicit ? { explicit: true } : {}),
+    };
+    chrome.runtime.sendMessage({ action: SPACE_TAB_TAB_ACTIVATED, ...activation }).catch(() =>
+    {
+      // Sidepanel may not be open - ignore error
+    });
+  }
+
   #queueActiveSpaceRequest(windowId: number, tabId: number, fromCreation: boolean): void
   {
-    const spaceId = this.#deps.getActiveSpace(windowId);
+    const spaceId = this.#deps.windowStates.getActiveSpace(windowId);
     if (!spaceId || spaceId === 'all') return;
 
     this.#queueRequest({ tabId, windowId, spaceId, force: false, fromCreation });
@@ -368,7 +577,7 @@ export class SpaceTabManager implements RoutedManager, SpaceTabManagerApi
         await backgroundTestHooks.passGate(TestGateName.GROUPING_AFTER_TAB_READ);
       }
 
-      const space = this.#deps.getSpace(spaceId);
+      const space = this.#findSpaceById(spaceId);
       if (!space) return;
 
       // Already in the right group - nothing to do
@@ -426,7 +635,7 @@ export class SpaceTabManager implements RoutedManager, SpaceTabManagerApi
       {
         if (placement.spaceId === 'all') return undefined;
 
-        const space = this.#deps.getSpace(placement.spaceId);
+        const space = this.#findSpaceById(placement.spaceId);
         if (!space) throw new Error(`${this.managerId}: no space "${placement.spaceId}"`);
 
         return this.#groupIntoSpace(windowId, tabIds, space, await findGroupByName(windowId, space.name));

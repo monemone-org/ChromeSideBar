@@ -11,19 +11,14 @@ import { ManagerId, RoutedManager } from '../proxies/messageRouting';
 import { TabHistoryDetails, TabHistoryItem, TabHistoryManagerApi } from '../shared/tabHistoryManagerApi';
 
 /**
- * The two background.ts functions this manager needs, handed in at
- * construction instead of imported.
- *
- * Both are orchestration that reaches into the other managers'
- * singletons - setActiveTabAndSpace touches SpaceWindowStateManager,
- * getSpaceForTab touches TabSpaceRegistry and SpaceManager - and both live in
- * background.ts, which already imports this file. Importing them back from
- * here would be the circular case, so the dependency is inverted: background
- * constructs the manager with them.
+ * What this manager uses from SpaceTabManager, which background passes in at
+ * construction: activating a history entry's tab together with its space,
+ * and looking up a tab's space for the history dropdown. Narrowed to these
+ * two so it is clear what history depends on.
  */
 export interface TabHistoryDeps
 {
-  setActiveTabAndSpace(tabId: number): Promise<{ success: boolean; error?: string }>;
+  setActiveTabAndSpace(tabId: number): Promise<void>;
   getSpaceForTab(windowId: number, tabId: number): Promise<string | undefined>;
 }
 
@@ -234,14 +229,27 @@ export class TabHistoryManager implements RoutedManager, TabHistoryManagerApi
     const navId = this.setNavigating(windowId);
 
     // Use unified function to activate tab and switch space
-    // Skip history since we're navigating within existing history
-    const result = await this.#deps.setActiveTabAndSpace(entry.tabId);
+    // Skip history since we're navigating within existing history. A failure
+    // is caught here, so the navigating flag below is always cleared.
+    let activated = true;
+    try
+    {
+      await this.#deps.setActiveTabAndSpace(entry.tabId);
+    }
+    catch (error)
+    {
+      activated = false;
+      if (import.meta.env.DEV)
+      {
+        console.log(`[TabHistory] Navigate failed: ${error}`);
+      }
+    }
 
     if (!this.unsetNavigating(windowId, navId)) return;
 
-    if (import.meta.env.DEV && result.success)
+    if (import.meta.env.DEV && activated)
     {
-      console.log(`[TabHistory] Navigate completed: result=${result}`);
+      console.log(`[TabHistory] Navigate completed: tabId=${entry.tabId}`);
     }
   }
 
@@ -262,14 +270,27 @@ export class TabHistoryManager implements RoutedManager, TabHistoryManagerApi
     const navId = this.setNavigating(windowId);
 
     // Use unified function to activate tab and switch space
-    // Skip history since we're navigating within existing history
-    const result = await this.#deps.setActiveTabAndSpace(entry.tabId);
+    // Skip history since we're navigating within existing history. A failure
+    // is caught here, so the navigating flag below is always cleared.
+    let activated = true;
+    try
+    {
+      await this.#deps.setActiveTabAndSpace(entry.tabId);
+    }
+    catch (error)
+    {
+      activated = false;
+      if (import.meta.env.DEV)
+      {
+        console.log(`[TabHistory] NavigateToIndex failed: ${error}`);
+      }
+    }
 
     if (!this.unsetNavigating(windowId, navId)) return;
 
-    if (import.meta.env.DEV && result.success)
+    if (import.meta.env.DEV && activated)
     {
-      console.log(`[TabHistory] NavigateToIndex completed: result=${result}`);
+      console.log(`[TabHistory] NavigateToIndex completed: tabId=${entry.tabId}`);
     }
   }
 

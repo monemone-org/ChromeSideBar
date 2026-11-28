@@ -39,6 +39,7 @@ import { SectionHeader } from './components/SectionHeader';
 import { SpaceContextMenuContent } from './components/SpaceContextMenuContent';
 import { useNewsCheck } from './hooks/useNewsCheck';
 import { lastAudibleTrackerProxy } from './managers/proxies/lastAudibleTrackerProxy';
+import { spaceTabManagerProxy } from './managers/proxies/spaceTabManagerProxy';
 import { useFollowActiveTab } from './hooks/useFollowActiveTab';
 import { FollowActiveTabMode, FOLLOW_ACTIVE_TAB_KEY, DEFAULT_FOLLOW_ACTIVE_TAB_MODE, parseFollowActiveTabMode } from './utils/followActiveTab';
 import * as DropdownMenu from './components/menu/DropdownMenu';
@@ -868,14 +869,10 @@ function App() {
 
       if (targetTabId !== undefined)
       {
-        // Background switches space and sends an explicit TAB_ACTIVATED, which
-        // scrolls the tab (or its bookmark row) into view - App() sits outside
-        // the providers, so it cannot route the scroll itself
-        await chrome.runtime.sendMessage({
-          action: 'set-active-tab-and-space',
-          tabId: targetTabId,
-          skipHistory: false
-        });
+        // Background switches space and broadcasts an explicit tab activation,
+        // which scrolls the tab (or its bookmark row) into view - App() sits
+        // outside the providers, so it cannot route the scroll itself
+        await spaceTabManagerProxy.setActiveTabAndSpace(targetTabId);
       }
     }
     catch { /* ignore */ }
