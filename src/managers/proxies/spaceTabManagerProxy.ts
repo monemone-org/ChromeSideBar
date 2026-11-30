@@ -42,6 +42,11 @@ class SpaceTabManagerProxy implements Remote<SpaceTabManagerApi>
     await callManager<void>(ManagerId.SPACE_TAB, 'requestGrouping', { windowId, tabId });
   }
 
+  async registerTab(windowId: number, tabId: number, spaceId: string): Promise<void>
+  {
+    await callManager<void>(ManagerId.SPACE_TAB, 'registerTab', { windowId, tabId, spaceId });
+  }
+
   async setActiveTabAndSpace(tabId: number): Promise<void>
   {
     await callManager<void>(ManagerId.SPACE_TAB, 'setActiveTabAndSpace', { tabId });

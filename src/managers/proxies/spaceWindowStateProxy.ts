@@ -1,7 +1,8 @@
 // Sidebar-side client for background.ts's SpaceWindowStateManager.
 //
-// Unlike TabSpaceRegistry (step 1), the sidebar both reads AND is broadcast
-// to for this manager, so this is the first proxy with a real mirror store:
+// Unlike the tab-space registry, which the sidebar only writes to, the sidebar
+// both reads AND is broadcast to for this manager, so this was the first
+// proxy with a real mirror store:
 // see docs/decisions/2026-07-30-shared-storage-multiple-writers.md, section 5
 // ("The mirror is a plain store, not React state").
 

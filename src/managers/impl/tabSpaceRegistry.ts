@@ -1,25 +1,21 @@
-// TabSpaceRegistry - tracks the home space for tabs opened from bookmarks.
+// TabSpaceRegistry - tracks the home space for bookmark tabs.
 //
-// Background-side implementation of shared/tabSpaceRegistryApi.ts. Only
-// register() is reachable from the sidebar (via
-// proxies/tabSpaceRegistryProxy.ts); everything else is background-internal.
-
-import { ManagerId, RoutedManager } from '../proxies/messageRouting';
-import { TabSpaceRegistryApi } from '../shared/tabSpaceRegistryApi';
+// A plain store inside SpaceTabManager, which is the only class that reads or
+// writes it. The sidebar registers a tab through
+// spaceTabManagerProxy.registerTab. Stored in session storage, so it survives
+// a service worker restart but not a browser restart.
 
 /** What TabSpaceRegistry tells its owner about, passed in at construction. */
 export interface TabSpaceRegistryDeps
 {
-  // A tab was registered to a space. Background copies it into the tab's
+  // A tab was registered to a space. SpaceTabManager copies it into the tab's
   // association backup, since this registry does not survive a restart.
   onRegistered?(windowId: number, tabId: number, spaceId: string): void;
 }
 
-export class TabSpaceRegistry implements RoutedManager, TabSpaceRegistryApi
+export class TabSpaceRegistry
 {
   static STORAGE_KEY = 'bg_tabSpaces';
-
-  readonly managerId = ManagerId.TAB_SPACE_REGISTRY;
 
   // Map<windowId, Map<tabId, spaceId>>
   #registry: Map<number, Map<number, string>> = new Map();
@@ -28,20 +24,6 @@ export class TabSpaceRegistry implements RoutedManager, TabSpaceRegistryApi
   constructor(deps: TabSpaceRegistryDeps = {})
   {
     this.#deps = deps;
-  }
-
-  /** See RoutedManager.dispatch. */
-  async dispatch(method: string, message: Record<string, unknown>): Promise<unknown>
-  {
-    switch (method)
-    {
-      case 'register':
-        this.register(message.windowId as number, message.tabId as number, message.spaceId as string);
-        return undefined;
-
-      default:
-        throw new Error(`${this.managerId}: unknown method "${method}"`);
-    }
   }
 
   register(windowId: number, tabId: number, spaceId: string): void

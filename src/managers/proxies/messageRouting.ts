@@ -6,8 +6,8 @@
 // routing, per manager": background.ts knows managers, each manager knows its
 // own methods, neither knows the other's half.
 //
-//   "TabSpaceRegistry_msg_register"
-//    └── managerId ──┘     └ method ┘
+//   "SpaceTabManager_msg_registerTab"
+//    └── managerId ─┘     └ method ┘
 
 const SEPARATOR = '_msg_';
 
@@ -16,7 +16,6 @@ const SEPARATOR = '_msg_';
  * human-readable prefix that shows up in logs, so keep it the class name.
  */
 export const ManagerId = {
-  TAB_SPACE_REGISTRY: 'TabSpaceRegistry',
   SPACE_WINDOW_STATE: 'SpaceWindowStateManager',
   SPACES: 'SpaceManager',
   TAB_HISTORY: 'TabHistoryManager',

@@ -629,8 +629,9 @@ function buildMergedBackup(
 // =============================================================================
 
 /**
- * What TabAssociationManager reads from and writes to TabSpaceRegistry, passed
- * in as callbacks so it holds no reference to it. The backup keeps each tab's
+ * What TabAssociationManager reads from and writes to the tab-space registry,
+ * which SpaceTabManager owns, passed in as callbacks so it holds no reference
+ * to it. The backup keeps each tab's
  * registered space, so a restore can register the tab again.
  */
 export interface TabAssociationDeps

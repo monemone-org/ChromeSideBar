@@ -17,10 +17,11 @@
 // (handleTabActivated), and unlinking a bookmark tab that leaves its space
 // (onTabGroupChanged).
 //
-// This is step 1 of docs/decisions/2026-09-22-space-tab-manager.md. The
-// active-space state (SpaceWindowStateManager) and the tab-space registry
-// (TabSpaceRegistry) are still their own routed managers; this class holds
-// them through SpaceTabDeps until step 3 turns them into internal stores.
+// It owns the tab-space registry (TabSpaceRegistry), an internal store that
+// records each bookmark tab's home space. The active-space state
+// (SpaceWindowStateManager) is still its own routed manager, held through
+// SpaceTabDeps until the second half of step 3 in
+// docs/decisions/2026-09-22-space-tab-manager.md turns it into a store too.
 
 import { ManagerId, RoutedManager } from '../proxies/messageRouting';
 import { CreatedTabs, NewTab, SPACE_TAB_TAB_ACTIVATED, SpaceTabManagerApi, TabActivated, TabPlacement } from '../shared/spaceTabManagerApi';
@@ -30,7 +31,7 @@ import { Space } from '../../utils/spaceMessages';
 import { toChromeColor } from '../../utils/groupColors';
 import { FOLLOW_ACTIVE_TAB_KEY, parseFollowActiveTabMode } from '../../utils/followActiveTab';
 import type { SpaceWindowStateManager } from './spaceWindowStateManager';
-import type { TabSpaceRegistry } from './tabSpaceRegistry';
+import { TabSpaceRegistry } from './tabSpaceRegistry';
 
 // Workaround: chrome.tabGroups.update() sets title/color internally but
 // chrome.tabGroups.query() returns stale data until manual collapse/expand.
@@ -38,22 +39,24 @@ import type { TabSpaceRegistry } from './tabSpaceRegistry';
 const ISSUE_52949_WORKAROUND = true;
 
 /**
- * What this manager works with. The two stores are held directly, since this
- * class takes them over in step 3 of the plan. The space list and the tab
- * links belong to managers that stay separate, so those come as callbacks
- * and this class holds no references to SpaceManager or TabAssociationManager.
+ * What this manager works with. The active-space store is held directly,
+ * since this class takes it over in the second half of step 3. The space
+ * list and the tab links belong to managers that stay separate, so those come
+ * as callbacks and this class holds no references to SpaceManager or
+ * TabAssociationManager.
  */
 export interface SpaceTabDeps
 {
   // window -> active space ('all' when it shows every tab)
   windowStates: SpaceWindowStateManager;
-  // window -> tab -> registered space
-  registry: TabSpaceRegistry;
   getSpaces(): readonly Space[];
   isPinnedManagedTab(windowId: number, tabId: number): boolean;
   isBookmarkManagedTab(windowId: number, tabId: number): boolean;
   // Break a tab's bookmark link, leaving the tab open as a regular tab
   deassociate(windowId: number, tabId: number): void;
+  // A tab was registered to a space: record it in the tab's association
+  // backup, so the startup restore can register it again (G4)
+  noteTabSpace(windowId: number, tabId: number, spaceId: string): void;
 }
 
 /** One request to put an existing tab into a space's group. */
@@ -199,10 +202,15 @@ export class SpaceTabManager implements RoutedManager, SpaceTabManagerApi
   #deps: SpaceTabDeps;
   #queue = new GroupingQueue();
   #placedTabs = new PlacedTabs();
+  // window -> tab -> registered space
+  #registry: TabSpaceRegistry;
 
   constructor(deps: SpaceTabDeps)
   {
     this.#deps = deps;
+    this.#registry = new TabSpaceRegistry({
+      onRegistered: (windowId, tabId, spaceId) => deps.noteTabSpace(windowId, tabId, spaceId),
+    });
   }
 
   /** See RoutedManager.dispatch. */
@@ -223,6 +231,10 @@ export class SpaceTabManager implements RoutedManager, SpaceTabManagerApi
 
       case 'requestGrouping':
         this.requestGrouping(message.windowId as number, message.tabId as number);
+        return undefined;
+
+      case 'registerTab':
+        this.registerTab(message.windowId as number, message.tabId as number, message.spaceId as string);
         return undefined;
 
       case 'setActiveTabAndSpace':
@@ -264,6 +276,17 @@ export class SpaceTabManager implements RoutedManager, SpaceTabManagerApi
   requestGrouping(windowId: number, tabId: number): void
   {
     this.#queueActiveSpaceRequest(windowId, tabId, false);
+  }
+
+  /**
+   * Records a tab's home space, without grouping it. The group-change handler
+   * compares against it when the tab joins a group, and getSpaceForTab falls
+   * back to it while the tab has no group yet. Also called in background,
+   * when the startup restore links a tab again (G4).
+   */
+  registerTab(windowId: number, tabId: number, spaceId: string): void
+  {
+    this.#registry.register(windowId, tabId, spaceId);
   }
 
   /**
@@ -365,10 +388,38 @@ export class SpaceTabManager implements RoutedManager, SpaceTabManagerApi
     });
   }
 
+  /** The space a tab is registered to, if any. TabAssociationManager copies it into the tab's backup entry. */
+  getTabSpace(windowId: number, tabId: number): string | undefined
+  {
+    return this.#registry.getSpace(windowId, tabId);
+  }
+
+  /** chrome.windows.onRemoved's entry point: a closed window's tabs need no registry entries. */
+  removeWindow(windowId: number): void
+  {
+    this.#registry.removeWindow(windowId);
+  }
+
+  /** Reads the registry back from session storage when the service worker starts. */
+  load(): Promise<void>
+  {
+    return this.#registry.load();
+  }
+
+  /**
+   * Test hook for simulating a browser restart: empties one window's
+   * registry, as a restart empties session storage. Leaves the window's
+   * active space alone, which the restart cases do not need cleared.
+   */
+  forgetTabSpacesForTest(windowId: number): void
+  {
+    this.#registry.removeWindow(windowId);
+  }
+
   /** chrome.tabs.onRemoved's entry point: a closed tab needs no registry or placed-tab entry. */
   forgetTab(windowId: number, tabId: number): void
   {
-    this.#deps.registry.unregister(windowId, tabId);
+    this.#registry.unregister(windowId, tabId);
     this.#placedTabs.forget(tabId);
   }
 
@@ -408,7 +459,7 @@ export class SpaceTabManager implements RoutedManager, SpaceTabManagerApi
     catch { /* Tab may not exist */ }
 
     // No live group to consult: fall back to the registry
-    return this.#deps.registry.getSpace(windowId, tabId);
+    return this.#registry.getSpace(windowId, tabId);
   }
 
   /**
@@ -448,7 +499,7 @@ export class SpaceTabManager implements RoutedManager, SpaceTabManagerApi
    */
   unlinkTab(windowId: number, tabId: number): void
   {
-    this.#deps.registry.unregister(windowId, tabId);
+    this.#registry.unregister(windowId, tabId);
     this.#deps.deassociate(windowId, tabId);
   }
 
@@ -481,7 +532,7 @@ export class SpaceTabManager implements RoutedManager, SpaceTabManagerApi
     }
 
     // Joined a group: compare the group's space with the registered one
-    const registeredSpaceId = this.#deps.registry.getSpace(windowId, tabId);
+    const registeredSpaceId = this.#registry.getSpace(windowId, tabId);
     if (!registeredSpaceId) return;
 
     const group = await chrome.tabGroups.get(groupId);

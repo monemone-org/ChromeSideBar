@@ -4,8 +4,8 @@
 // the sidebar reads this manager only on an explicit user gesture
 // (press-and-hold on a toolbar history button), never during render, so there
 // is nothing for a mirror to keep warm - and nothing writes the history from
-// the sidebar, so there is nothing to sync back either. Same plain-object
-// shape as tabSpaceRegistryProxy.
+// the sidebar, so there is nothing to sync back either. A plain object, since
+// there is no state to hold.
 //
 // windowId is always passed in by the caller. Background no longer guesses it
 // with chrome.tabs.query({ currentWindow: true }), which in a service worker

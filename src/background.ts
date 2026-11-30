@@ -1,7 +1,6 @@
 import { fetchFaviconAsBase64, getFaviconUrl } from './utils/favicon';
 import { parseManagerActionId, RoutedManager } from './managers/proxies/messageRouting';
 import { SpaceWindowStateManager } from './managers/impl/spaceWindowStateManager';
-import { TabSpaceRegistry } from './managers/impl/tabSpaceRegistry';
 import { SpaceManager } from './managers/impl/spaceManager';
 import { TabHistoryManager } from './managers/impl/tabHistoryManager';
 import { LastAudibleTracker } from './managers/impl/lastAudibleTracker';
@@ -152,27 +151,25 @@ const spaceManager = new SpaceManager({
 const groupTracker = new TabGroupTracker();
 const pinnedSitesManager = new PinnedSitesManager();
 // Keeps each tab's registered space in its backup entry, and registers it
-// again when a restart restores the association. tabSpaceRegistry is assigned
-// just below; these only run once events arrive, after both exist.
-const tabAssociationManager = new TabAssociationManager({
-  getTabSpace: (windowId, tabId) => tabSpaceRegistry.getSpace(windowId, tabId),
-  registerTabSpace: (windowId, tabId, spaceId) => tabSpaceRegistry.register(windowId, tabId, spaceId),
+// again when a restart restores the association. spaceTabManager, which owns
+// the registry, is declared just below; these only run once events arrive,
+// after both exist.
+const tabAssociationManager: TabAssociationManager = new TabAssociationManager({
+  getTabSpace: (windowId, tabId) => spaceTabManager.getTabSpace(windowId, tabId),
+  registerTabSpace: (windowId, tabId, spaceId) => spaceTabManager.registerTab(windowId, tabId, spaceId),
 });
-// Each registration is copied into the tab's association backup, so it
-// survives a restart, which empties this registry's session storage
-const tabSpaceRegistry = new TabSpaceRegistry({
-  onRegistered: (windowId, tabId, spaceId) => tabAssociationManager.noteTabSpace(windowId, tabId, spaceId),
-});
-// Owns the grouping queue and the window/space/tab orchestration. Holds the
-// two space stores, and reaches the space list and the tab links through
-// callbacks rather than holding those managers.
-const spaceTabManager = new SpaceTabManager({
+// Owns the grouping queue, the tab-space registry and the window/space/tab
+// orchestration. Holds the active-space store, and reaches the space list and
+// the tab links through callbacks rather than holding those managers.
+const spaceTabManager: SpaceTabManager = new SpaceTabManager({
   windowStates: spaceStateManager,
-  registry: tabSpaceRegistry,
   getSpaces: () => spaceManager.getSpaces(),
   isPinnedManagedTab: (windowId, tabId) => tabAssociationManager.isPinnedManagedTab(windowId, tabId),
   isBookmarkManagedTab: (windowId, tabId) => tabAssociationManager.isBookmarkManagedTab(windowId, tabId),
   deassociate: (windowId, tabId) => { tabAssociationManager.deassociate(windowId, tabId); },
+  // Each registration is copied into the tab's association backup, so it
+  // survives a restart, which empties the registry's session storage
+  noteTabSpace: (windowId, tabId, spaceId) => tabAssociationManager.noteTabSpace(windowId, tabId, spaceId),
 });
 // Navigates through spaceTabManager, so it has to come after it
 const historyManager = new TabHistoryManager(spaceTabManager);
@@ -200,7 +197,7 @@ Promise.all([
   lastAudibleTracker.load(),
   pinnedSitesManager.load(),
   tabAssociationManager.load(),
-  tabSpaceRegistry.load(),
+  spaceTabManager.load(),
   newsVersionChecker.load()
 ]).then(() =>
 {
@@ -327,7 +324,7 @@ chrome.windows.onRemoved.addListener(async (windowId) =>
   spaceStateManager.removeWindow(windowId);
   historyManager.removeWindow(windowId);
   groupTracker.removeWindow(windowId);
-  tabSpaceRegistry.removeWindow(windowId);
+  spaceTabManager.removeWindow(windowId);
   await tabAssociationManager.removeWindow(windowId);
 });
 
@@ -470,7 +467,6 @@ function registerManager(manager: RoutedManager): void
   routedManagers.set(manager.managerId, manager);
 }
 
-registerManager(tabSpaceRegistry);
 registerManager(spaceStateManager);
 registerManager(spaceManager);
 registerManager(historyManager);
@@ -510,7 +506,7 @@ async function handleBackgroundTestHook(request: BackgroundTestHookRequest): Pro
       case 'forgetTabAssociationSession':
         // A restart empties all session storage, the tab-space registry too
         tabAssociationManager.forgetSessionForTest(request.windowId);
-        tabSpaceRegistry.removeWindow(request.windowId);
+        spaceTabManager.forgetTabSpacesForTest(request.windowId);
         return { ok: true };
 
       case 'runTabAssociationRestore':

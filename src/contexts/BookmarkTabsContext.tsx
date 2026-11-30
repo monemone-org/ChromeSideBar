@@ -1,6 +1,5 @@
 import { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef, useSyncExternalStore, ReactNode } from 'react';
 import { createChromeErrorHandler } from '../utils/chromeError';
-import { tabSpaceRegistryProxy } from '../managers/proxies/tabSpaceRegistryProxy';
 import { spaceTabManagerProxy } from '../managers/proxies/spaceTabManagerProxy';
 import { tabAssociationsProxy } from '../managers/proxies/tabAssociationsProxy';
 import { isBookmarkItemKey, TabAssociations } from '../managers/shared/tabAssociationsApi';
@@ -397,7 +396,7 @@ export const BookmarkTabsProvider = ({ children }: BookmarkTabsProviderProps) =>
           // Register space with background for bookmark tabs
           if (spaceId && windowId)
           {
-            tabSpaceRegistryProxy.register(windowId, tabId, spaceId);
+            spaceTabManagerProxy.registerTab(windowId, tabId, spaceId);
           }
         }
 
@@ -560,7 +559,7 @@ export const BookmarkTabsProvider = ({ children }: BookmarkTabsProviderProps) =>
 
     if (spaceId && currentWindowId !== null)
     {
-      tabSpaceRegistryProxy.register(currentWindowId, tabId, spaceId);
+      spaceTabManagerProxy.registerTab(currentWindowId, tabId, spaceId);
 
       spaceTabManagerProxy.assignTabToSpace(currentWindowId, tabId, spaceId).catch((err) =>
       {
@@ -586,7 +585,7 @@ export const BookmarkTabsProvider = ({ children }: BookmarkTabsProviderProps) =>
     // Pinned-site tabs are never registered.
     if (spaceId && isBookmarkItemKey(itemKey) && currentWindowId !== null)
     {
-      tabSpaceRegistryProxy.register(currentWindowId, tabId, spaceId);
+      spaceTabManagerProxy.registerTab(currentWindowId, tabId, spaceId);
     }
 
     // Seed live info for the newly managed tab

@@ -91,6 +91,12 @@ export interface SpaceTabManagerApi
   requestGrouping(windowId: number, tabId: number): void;
 
   /**
+   * Records a tab's home space, without grouping it. Background needs it to
+   * see a bookmark tab leave its space by joining another space's group.
+   */
+  registerTab(windowId: number, tabId: number, spaceId: string): void;
+
+  /**
    * Activates a tab and switches its window to the tab's space, whatever the
    * "Follow active tab" setting says, then broadcasts an explicit
    * SPACE_TAB_TAB_ACTIVATED so the sidebar scrolls to it. Throws when the tab

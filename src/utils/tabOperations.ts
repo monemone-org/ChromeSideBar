@@ -3,7 +3,6 @@
  */
 
 import { Space } from '../contexts/SpacesContext';
-import { tabSpaceRegistryProxy } from '../managers/proxies/tabSpaceRegistryProxy';
 import { spaceTabManagerProxy } from '../managers/proxies/spaceTabManagerProxy';
 import { toChromeColor } from './groupColors';
 
@@ -143,7 +142,7 @@ export async function regroupAssociatedTab(
   const targetSpace = await findSpaceForFolder(targetFolderId);
   if (!targetSpace) return;
 
-  tabSpaceRegistryProxy.register(windowId, tabId, targetSpace.id);
+  spaceTabManagerProxy.registerTab(windowId, tabId, targetSpace.id);
   spaceTabManagerProxy.assignTabToSpace(windowId, tabId, targetSpace.id).catch((err) =>
   {
     console.error('Failed to assign tab to space:', err);
