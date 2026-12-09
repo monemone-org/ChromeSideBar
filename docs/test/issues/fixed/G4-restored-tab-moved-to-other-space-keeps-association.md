@@ -35,13 +35,13 @@ Register the space again on both paths:
 
 - Each association backup entry records the tab's registered space (`spaceId`). `TabSpaceRegistry` reports each registration to `TabAssociationManager.noteTabSpace`, which writes it into the entry. The association save and the save after a navigation keep the field too.
 - `restoreFromBackup` registers each restored tab with the space from its entry. Entries saved before this change have no `spaceId`, and their tabs restore unregistered, as they do today.
-- `restoreItemAssociation` takes the space and registers it for a bookmark tab, never for a pinned site's. `DeleteSpaceAction` passes the restored space, which keeps its id. `CloseTabAction` passes the space whose name matches the group the tab was in when it closed.
+- `restoreItemAssociation` takes the space and registers it for a bookmark tab, never for a pinned site's. `DeleteSpaceAction` passes the restored space, which keeps its id. `CloseTabAction` passes the space whose name matched the tab's group when it closed. It records that space's id at close time, so a space renamed before the undo is still found (B.3d).
 
 The space is stored, not worked out from the bookmark's folder. A bookmark tab opens into the active space, and T.6 drops a bookmark onto another space's icon, so the tab's space is not always the space of the bookmark's folder.
 
 ## Not covered
 
-If a space is renamed between closing a tab and undoing, `CloseTabAction` finds no space with the group's old title, and the reopened tab stays unregistered.
+If the closed tab was the last one in its space's group, and the space is renamed before the undo, undo recreates the group with the old title and color. The tab lands in a group that matches no space (B.3e, open).
 
 ## Status
 

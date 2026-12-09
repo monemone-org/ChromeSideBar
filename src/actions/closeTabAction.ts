@@ -13,6 +13,7 @@ interface TabSnapshot
   groupTitle?: string;       // For group recreation on undo
   groupColor?: chrome.tabGroups.ColorEnum;
   itemKey?: string;          // "bookmark-{id}" or "pinned-{id}"
+  spaceId?: string;          // Space whose group the tab was in at close time
 }
 
 /**
@@ -82,6 +83,15 @@ export class CloseTabAction implements UndoableAction
             snapshot.groupTitle = groupInfo.title;
             snapshot.groupColor = groupInfo.color;
           }
+        }
+
+        // Capture the tab's space now, while the group title still matches
+        // the space's name. A rename before undo would break a lookup by
+        // title later (B.3d), but the space id survives the rename. Matched
+        // by group title the same way background matches groups to spaces.
+        if (snapshot.groupTitle)
+        {
+          snapshot.spaceId = spaceManagerProxy.snapshot.find(s => s.name === snapshot.groupTitle)?.id;
         }
 
         // Capture bookmark/pinned association
@@ -196,12 +206,9 @@ export class CloseTabAction implements UndoableAction
         {
           try
           {
-            // The space whose group the tab was in when it closed, found by
-            // group title the same way background matches groups to spaces
-            const spaceId = snapshot.groupTitle
-              ? spaceManagerProxy.snapshot.find(s => s.name === snapshot.groupTitle)?.id
-              : undefined;
-            await this.restoreAssociation(newTabId, snapshot.itemKey, spaceId);
+            // The space whose group the tab was in when it closed, recorded
+            // by do() so a space renamed since then is still found
+            await this.restoreAssociation(newTabId, snapshot.itemKey, snapshot.spaceId);
           }
           catch (err)
           {

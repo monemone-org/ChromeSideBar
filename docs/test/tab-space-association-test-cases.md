@@ -373,7 +373,7 @@ When a tab joins a group, background learns only the new group. To see that the 
 
 ### B.3d A bookmark tab reopened by undo after its space was renamed is unlinked when it moves to another space's group
 
-B.3c with the space renamed between the close and the undo. Undo puts the tab back into the renamed group, but it looks the tab's space up by the group's title at the time of the close, which no space has any more. Unless undo finds the space another way, the reopened tab is not registered (G4).
+B.3c with the space renamed between the close and the undo. Undo puts the tab back into the renamed group, but it looks the tab's space up by the group's title at the time of the close, which no space has any more. Unless undo finds the space another way, the reopened tab is not registered (G4). Fixed: `CloseTabAction` records the space's id when the tab closes, and the id does not change on a rename.
 
 | Step | Action | Expected Result |
 | ---- | ------ | --------------- |
