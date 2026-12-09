@@ -295,6 +295,45 @@ export const B3D_UNDO_CLOSE_AFTER_RENAME_THEN_MOVE: TestCase = {
   ],
 };
 
+// B.3d without the dummy tab: the bookmark tab is its space's only tab, so
+// closing it closes the space's group too. Undo then has to make a new group,
+// and today it titles it with the name the space had at the close. After a
+// rename that title matches no space, so the reopened tab lands in an orphan
+// group outside its space, and the next tab opened in the space gets a second
+// group. Undo should make the group with the space's current name instead,
+// and register the tab with that space, so moving it into another space's
+// group afterwards unlinks it (G4).
+export const B3E_UNDO_CLOSE_LAST_TAB_AFTER_RENAME: TestCase = {
+  id: 'B.3e',
+  title: 'Undo after renaming the space recreates the closed group with the space\'s new name',
+  setup: async (getCtx) =>
+  {
+    await createTestSpace(getCtx, { ref: 'spaceA', name: TEST_SPACE_WORK_NAME });
+    await createTestSpace(getCtx, { ref: 'spaceB', name: TEST_SPACE_VIDEO_NAME });
+    await createTestBookmark(getCtx(), 'spaceA', 'B3e bookmark', testUrl('b3e-bookmark'), 'bm');
+  },
+  steps: [
+    ...switchSpaceVerified('spaceA'),
+    // The only tab in the space's group, so closing it closes the group
+    openBookmarkTab({ bookmarkRef: 'bm', url: testUrl('b3e-bookmark'), spaceRef: 'spaceA', tabRef: 'tab1' }),
+    assertTabInSpace('tab1', 'spaceA'),
+
+    doCloseTabs(['tab1']),
+    assertBookmarkLoaded('bm', false),
+    renameSpace('spaceA', 'Work renamed (inpanel-test)'),
+
+    undoCloseTabs(),
+    assertBookmarkLoaded('bm', true),
+    recordTabForBookmark('bm', 'reopenedTab'),
+    // The recreated group carries the space's new name, so the tab is in it
+    assertTabInSpace('reopenedTab', 'spaceA'),
+
+    moveTabNative({ tabRef: 'reopenedTab', targetSpaceRef: 'spaceB' }),
+    assertTabInSpace('reopenedTab', 'spaceB'),
+    assertBookmarkLoaded('bm', false),
+  ],
+};
+
 // B.5's own intro in the doc calls this "a same-sidebar-state variant of
 // B.5b" - deliberately no closed-panel step here (unlike B.5b).
 // deleteBookmarkNative fires the same chrome.bookmarks.onRemoved event the
@@ -393,6 +432,7 @@ export const SECTION_B_CASES: TestCase[] = [
   B3B_UNDO_CLOSE_THEN_UNGROUP,
   B3C_UNDO_CLOSE_THEN_MOVE,
   B3D_UNDO_CLOSE_AFTER_RENAME_THEN_MOVE,
+  B3E_UNDO_CLOSE_LAST_TAB_AFTER_RENAME,
   B5_DELETE_BOOKMARK_TAB_OPEN,
   B5B_DELETE_BOOKMARK_SIDEBAR_CLOSED,
   B5C_DELETE_FOLDER_TABS_OPEN,

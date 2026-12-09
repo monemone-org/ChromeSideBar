@@ -73,6 +73,7 @@ The Test Runner has a "Manual" checkbox. When you turn it on, each step that the
 | B.3b | Yes     |
 | B.3c | Yes     |
 | B.3d | Yes     |
+| B.3e | Yes     |
 | B.4  | No      |
 | B.5  | Yes     |
 | B.5b | Yes     |
@@ -378,6 +379,16 @@ B.3c with the space renamed between the close and the undo. Undo puts the tab ba
 | ---- | ------ | --------------- |
 | 1    | In Space A, open a bookmark and a regular tab. Close the bookmark's tab from the sidebar | The bookmark shows as unloaded. An undo toast shows |
 | 2    | Rename Space A, then undo | The tab opens in the renamed group, and the bookmark shows "loaded" |
+| 3    | Drag the bookmark's tab into the group of Space B | The bookmark shows as unloaded |
+
+### B.3e Undo after renaming the space recreates the closed group with the new name
+
+B.3d without the regular tab. The bookmark's tab is the only tab in its space, so closing it closes the space's group. Undo has to make a new group, and it must title it with the space's current name, not the name it had at the close. Otherwise the tab lands in a group that matches no space, and the next tab opened in the space gets a second group.
+
+| Step | Action | Expected Result |
+| ---- | ------ | --------------- |
+| 1    | In Space A, open a bookmark, and nothing else in that space. Close its tab from the sidebar | The bookmark shows as unloaded, and the group of Space A is gone |
+| 2    | Rename Space A, then undo | The tab opens in a group with the new name, and the bookmark shows "loaded" |
 | 3    | Drag the bookmark's tab into the group of Space B | The bookmark shows as unloaded |
 
 ### B.4 Close the whole window with tracked tabs open
