@@ -3,9 +3,13 @@
 
 import { TestCase, TestStep } from '../types';
 import { tabHistoryManagerProxy } from '../../../managers/proxies/tabHistoryManagerProxy';
-import { resolveTabId } from '../stepHelpers';
+import { spaceTabManagerProxy } from '../../../managers/proxies/spaceTabManagerProxy';
+import { TabHistoryManager } from '../../../managers/impl/tabHistoryManager';
+import { TabSpaceRegistry } from '../../../managers/impl/tabSpaceRegistry';
+import { WindowActiveSpaces } from '../../../managers/impl/windowActiveSpaces';
+import { resolveSpace, resolveTabId, waitFor } from '../stepHelpers';
 import { createTestBookmark, createTestPinnedSite, createTestSpace, TEST_SPACE_VIDEO_NAME, TEST_SPACE_WORK_NAME, testUrl } from '../fixtures';
-import { actionStep, activateTabNative, closeTesterWindow, navigateTabHistory, openAudioTab, openBookmarkTab, openPageForTester, openPinnedTab, openRegularTab, pause, playTestAudio, stopTestAudio, switchSpaceVerified } from '../actions';
+import { actionStep, activateTabNative, assertStep, closeTesterWindow, navigateTabHistory, openAudioTab, openBookmarkTab, openPageForTester, openPinnedTab, openRegularTab, pause, playTestAudio, stopTestAudio, switchSpaceVerified } from '../actions';
 import { assertAudioListIncludes, assertBookmarkLoaded, assertPinnedLoaded, assertTabActive, assertTabAudible, assertTabInSpace } from '../assertions';
 
 // The runner's pause/resume checkpoint (runner.ts) persists to
@@ -214,7 +218,125 @@ export const E3_SERVICE_WORKER_RESTART: TestCase = {
   ],
 };
 
+// =============================================================================
+// E.4 - a closed window leaves nothing behind in session storage
+// =============================================================================
+
+// Session storage keys the background managers write per window. Read
+// straight from storage on purpose: the in-memory maps already dropped a
+// closed window, and the leak was only ever in the stored copy, which load()
+// reads back after a service worker restart.
+const TAB_HISTORY_KEY = TabHistoryManager.STORAGE_KEY;
+const TAB_SPACES_KEY = TabSpaceRegistry.STORAGE_KEY;
+const windowStateKey = (windowId: number) => `${WindowActiveSpaces.STORAGE_KEY_PREFIX}${windowId}`;
+
+// How long background gets to finish its windows.onRemoved cleanup
+const WINDOW_CLEANUP_TIMEOUT_MS = 3000;
+
+/**
+ * Which of the three per-window session entries still name this window. Each
+ * manager stores its own shape: the history and the registry are arrays of
+ * [windowId, ...] pairs under one key, the active space is one key per window.
+ */
+async function sessionEntriesForWindow(windowId: number): Promise<string[]>
+{
+  const stored = await chrome.storage.session.get([TAB_HISTORY_KEY, TAB_SPACES_KEY, windowStateKey(windowId)]);
+  const found: string[] = [];
+
+  // Check each whole-map key for a pair whose first item is this window
+  for (const key of [TAB_HISTORY_KEY, TAB_SPACES_KEY])
+  {
+    const pairs = stored[key] as Array<[number, unknown]> | undefined;
+    if (pairs?.some(([id]) => id === windowId)) found.push(key);
+  }
+
+  if (stored[windowStateKey(windowId)] !== undefined) found.push(windowStateKey(windowId));
+  return found;
+}
+
+/** Opens a second window on a test page, unfocused so this window keeps its sidebar in front. */
+function openSecondWindow(windowRef: string, tabRef: string, url: string): TestStep
+{
+  return actionStep(`Open a second window on ${url}`, async (ctx) =>
+  {
+    const window = await chrome.windows.create({ url, focused: false });
+    const tabId = window?.tabs?.[0]?.id;
+    if (window?.id === undefined || tabId === undefined) throw new Error(`could not open a window on ${url}`);
+    ctx.refs.set(windowRef, window.id);
+    ctx.refs.set(tabRef, tabId);
+  });
+}
+
+// E.4 - when a window closes, background drops its tab history, its tab-space
+// registry entries and its active space from session storage, not only from
+// memory. Before the fix, the stored copies stayed. A service worker restart,
+// which MV3 does whenever the worker idles, then loaded the closed window
+// back, and nothing ever removed it again, since the window's onRemoved had
+// already fired. See Issue #1 in
+// docs/test-reports/2026-12-09/code-audit-memory-resources-report-2026-12-09.md.
+//
+// The case checks storage right after the close rather than across a worker
+// restart: the stored copy is what a restart would load, so this proves the
+// same thing without needing the driver.
+export const E4_CLOSED_WINDOW_SESSION_CLEANUP: TestCase = {
+  id: 'E.4',
+  title: 'A closed window leaves no state in session storage (opens a second window)',
+  setup: async (getCtx) =>
+  {
+    await createTestSpace(getCtx, { ref: 'spaceA', name: TEST_SPACE_WORK_NAME });
+  },
+  steps: [
+    openSecondWindow('otherWindow', 'otherTab', testUrl('e4-other-window')),
+
+    // Give each of the three managers an entry for the second window: the
+    // active space and the registry through the same proxy calls the sidebar
+    // makes, the history through Chrome's own activation of the new tab
+    actionStep('Switch the second window to the test space and register its tab', async (ctx) =>
+    {
+      const windowId = ctx.refs.get('otherWindow') as number;
+      const space = resolveSpace(ctx, 'spaceA');
+      await spaceTabManagerProxy.setActiveSpace(windowId, space.id);
+      await spaceTabManagerProxy.registerTab(windowId, resolveTabId(ctx, 'otherTab'), space.id);
+    }),
+
+    // Precondition: without all three entries, a pass below would prove nothing
+    assertStep('Session storage holds the second window\'s history, registry entry and active space', async (ctx) =>
+    {
+      const windowId = ctx.refs.get('otherWindow') as number;
+      const expected = [TAB_HISTORY_KEY, TAB_SPACES_KEY, windowStateKey(windowId)];
+      await waitFor(
+        async () => (await sessionEntriesForWindow(windowId)).length === expected.length,
+        WINDOW_CLEANUP_TIMEOUT_MS,
+        () => `expected session entries for window ${windowId} under ${expected.join(', ')} before closing it. `
+          + 'A missing history entry means Chrome fired no onActivated for the new window\'s tab'
+      );
+    }),
+
+    actionStep('Close the second window', async (ctx) =>
+    {
+      await chrome.windows.remove(ctx.refs.get('otherWindow') as number);
+    }),
+
+    assertStep('Session storage no longer names the closed window', async (ctx) =>
+    {
+      const windowId = ctx.refs.get('otherWindow') as number;
+      let left: string[] = [];
+      await waitFor(
+        async () =>
+        {
+          left = await sessionEntriesForWindow(windowId);
+          return left.length === 0;
+        },
+        WINDOW_CLEANUP_TIMEOUT_MS,
+        () => `window ${windowId} is closed but still has session entries under: ${left.join(', ')}. `
+          + 'A service worker restart would load these back into memory'
+      );
+    }),
+  ],
+};
+
 export const SECTION_E_CASES: TestCase[] = [
   E1_RELOAD_EXTENSION,
   E3_SERVICE_WORKER_RESTART,
+  E4_CLOSED_WINDOW_SESSION_CLEANUP,
 ];

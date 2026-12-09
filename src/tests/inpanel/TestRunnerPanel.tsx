@@ -436,11 +436,23 @@ interface SectionCheckboxProps
   state: SectionCheckState;
   disabled: boolean;
   onToggle: () => void;
+  onJump: () => void;
+}
+
+// Scrolls the case list to the start of a section, which is its first case:
+// the list has no separate section headers. The id is the same scroll target
+// the failures summary uses.
+function scrollToSection(section: string): void
+{
+  const firstCase = ALL_CASES.find(c => sectionOf(c) === section);
+  if (!firstCase) return;
+  document.getElementById(`test-case-${firstCase.id}`)?.scrollIntoView({ block: 'start' });
 }
 
 // Checkbox for a whole section. Shows the dash ("indeterminate") look while
-// only some of the section's cases are checked.
-const SectionCheckbox = ({ section, state, disabled, onToggle }: SectionCheckboxProps) =>
+// only some of the section's cases are checked. The letter next to it is a
+// separate link that jumps to the section, so only the box itself toggles.
+const SectionCheckbox = ({ section, state, disabled, onToggle, onJump }: SectionCheckboxProps) =>
 {
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -451,16 +463,24 @@ const SectionCheckbox = ({ section, state, disabled, onToggle }: SectionCheckbox
   }, [state]);
 
   return (
-    <label className="flex items-center gap-1 cursor-pointer select-none">
+    <div className="flex items-center gap-1 select-none">
       <input
         ref={inputRef}
         type="checkbox"
         checked={state === 'all'}
         onChange={onToggle}
         disabled={disabled}
+        aria-label={`Select all cases in section ${section}`}
       />
-      <span>{section}</span>
-    </label>
+      {/* Stays enabled during a run: scrolling the list doesn't touch it */}
+      <button
+        className="text-blue-700 dark:text-blue-400 hover:underline"
+        onClick={onJump}
+        title={`Jump to section ${section}`}
+      >
+        {section}
+      </button>
+    </div>
   );
 };
 
@@ -1232,7 +1252,7 @@ export const TestRunnerPanel = ({
       */}
       <div className="flex-shrink-0 p-3 border-b border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-gray-100">
         <div className="flex justify-between items-center gap-2">
-          {/* Select-all toggles for a section's cases - they don't hide anything, the list below always shows every case. Wraps on a narrow panel so the play button stays on this row. */}
+          {/* Select-all toggles for a section's cases - they don't hide anything, the list below always shows every case. Each letter jumps to its section. Wraps on a narrow panel so the play button stays on this row. */}
           <div className="flex flex-wrap items-center gap-2 min-w-0">
             {ALL_SECTIONS.map(section => (
               <SectionCheckbox
@@ -1240,6 +1260,7 @@ export const TestRunnerPanel = ({
                 section={section}
                 state={selection.sectionState(section, ALL_CASES)}
                 onToggle={() => updateSelection(selection.withSectionToggled(section, ALL_CASES))}
+                onJump={() => scrollToSection(section)}
                 disabled={isBusy}
               />
             ))}
@@ -1319,7 +1340,7 @@ export const TestRunnerPanel = ({
             const isPausedHere = pausedState?.caseId === testCase.id;
 
             return (
-              // id is the scroll target the failures summary jumps to.
+              // id is the scroll target the failures summary and the section links jump to.
               <div key={testCase.id} id={`test-case-${testCase.id}`} className="border-b border-gray-100 dark:border-gray-700 py-1">
                 <div className="flex items-center justify-between gap-2">
                   <input

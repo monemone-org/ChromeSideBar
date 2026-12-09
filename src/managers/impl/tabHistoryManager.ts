@@ -352,10 +352,13 @@ export class TabHistoryManager implements RoutedManager, TabHistoryManagerApi
     return { before, after, currentIndex: history.index };
   }
 
+  // Saved straight away, so session storage no longer holds the window and a
+  // service worker restart cannot load it back
   removeWindow(windowId: number): void
   {
     this.#history.delete(windowId);
     this.#navigatingWindows.delete(windowId);
+    this.save();
   }
 
   async load(): Promise<void>

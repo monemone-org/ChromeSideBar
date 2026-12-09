@@ -40,14 +40,22 @@ class TabGroupTracker
   setActiveGroup(windowId: number, groupId: number): void
   {
     this.#activeGroups.set(windowId, groupId);
+    this.#save();
+  }
+
+  // Saved straight away, so session storage no longer holds the window and a
+  // service worker restart cannot load it back
+  removeWindow(windowId: number): void
+  {
+    if (!this.#activeGroups.delete(windowId)) return;
+    this.#save();
+  }
+
+  #save(): void
+  {
     chrome.storage.session.set({
       [TabGroupTracker.STORAGE_KEY]: Array.from(this.#activeGroups.entries())
     });
-  }
-
-  removeWindow(windowId: number): void
-  {
-    this.#activeGroups.delete(windowId);
   }
 
   async load(): Promise<void>

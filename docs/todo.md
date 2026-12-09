@@ -1,6 +1,8 @@
 # TODO
 
-- [] show number of opened tab in Space header
+- [] show number of opened tabs in Space header (aka how many tabs are in the group)
+      - use bold font for space name
+      - use normal font for number of opened tabs
 
 - [] multi-select tabs and "add to bookmark..." behavie differently from single tab selection.  single tab's add to bookmark will move the tab over as assoicated bookmark tab.  multi-select case doesn't.  We should make multi-select be consistent.  And we should probably named the menu item "Move to bookmark(s)..."
 
@@ -9,9 +11,7 @@
 - [] an new behaviour setting to split BookmarkTree and TabList into 2 scrollable panels. the panels will be splitted with a draggable split bar that can change the 2 panels' sizes.
 
 - [] per Space specific pin bar + pinned sites
-- [] in Space title bar, show how many tabs are opened (aka how many tabs are in the group)
-      - use bold font for space name 
-      - use normal font for number of opened tabs
+- [] custom labels between pinned sites, as a way to group pinned site buttons
 - [] the separater line between pinned site area and space title bar is not obvious when the space colour is used as the background colour.
 
 - [] export/import - should cover extensions settings

@@ -58,9 +58,12 @@ export class TabSpaceRegistry
     chrome.storage.session.set({ [TabSpaceRegistry.STORAGE_KEY]: data });
   }
 
+  // Saved straight away, so session storage no longer holds the window and a
+  // service worker restart cannot load it back
   removeWindow(windowId: number): void
   {
     this.#registry.delete(windowId);
+    this.save();
   }
 
   async load(): Promise<void>

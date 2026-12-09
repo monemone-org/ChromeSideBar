@@ -101,6 +101,7 @@ The Test Runner has a "Manual" checkbox. When you turn it on, each step that the
 | E.1  | Yes, needs the driver or a person |
 | E.2  | No      |
 | E.3  | Yes, needs the driver or a person |
+| E.4  | Yes     |
 | F.1  | Yes     |
 | F.2  | Yes     |
 | F.3  | Yes     |
@@ -695,6 +696,17 @@ Do not use E.1 instead of this case. A reload of the extension is a new load of 
 | 3    | In the sidebar, press the "Previous" button on the toolbar | The worker starts. `TabHistoryManager.load()` fills the history from session storage, and the navigation goes back one step as usual. If the history is empty, session storage did not survive, and this case cannot run on this Chrome build |
 | 4    | Open the audio dropdown | The tab from step 1 is still under recently played. Thus `LastAudibleTracker.load()` also ran |
 | 5    | Press and hold "Previous" to open the history dropdown | The entries still have their titles, favicons and correct space. Thus the injected `getSpaceForTab` survived the restart |
+
+### E.4 A closed window leaves no state in session storage
+
+When a window closes, background must remove the window's tab history, its tab-space registry entries and its active space from session storage, not only from memory. If the stored copies stay, the next service worker restart loads the closed window back, and nothing removes it again. The case is automated in `src/tests/inpanel/cases/sectionE.ts`.
+
+The case checks session storage right after the close. It doesn't restart the worker, because the stored copy is exactly what a restart would load.
+
+| Step | Action | Expected Result |
+| ---- | ------ | --------------- |
+| 1    | Open a second window, switch it to a test space, and register its tab to that space | Session storage has an entry for the second window under `bg_windowTabHistory`, `bg_tabSpaces` and `spaceWindowState_<windowId>` |
+| 2    | Close the second window | None of those three entries names the closed window any more |
 
 ---
 

@@ -31,9 +31,12 @@ export class WindowActiveSpaces
     chrome.storage.session.set({ [this.#storageKey(windowId)]: state });
   }
 
+  // Drops the window's key from session storage too. Leaving it there would
+  // let load() bring the closed window back after a service worker restart.
   removeWindow(windowId: number): void
   {
     this.#states.delete(windowId);
+    chrome.storage.session.remove(this.#storageKey(windowId));
   }
 
   async load(): Promise<void>
