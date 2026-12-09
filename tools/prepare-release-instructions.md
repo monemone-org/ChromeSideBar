@@ -19,6 +19,7 @@ Run `./tools/update-version.sh` to update the extension version in `package.json
 - Skip internal/build-only commits (version bumps, CI changes, doc-only updates) and minor fixes.
 - Follow the existing format in `docs/changelog.md`
 - Even if there are no user-facing changes, ensure there is still an empty section for this version
+- Rename the `## Latest Version` heading to the new version number from step 1 (e.g. `## 1.0.372`). No script does this, so it must be done by hand
 
 
 ### 4. Update `src/data/changelog.ts`

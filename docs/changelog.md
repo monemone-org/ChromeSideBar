@@ -1,5 +1,17 @@
 ## Changelog
 
+## 1.0.372
+
+- Fixed: the icon picker in the Space create/edit dialog no longer stops loading icons after scrolling through a few screens (Iconify rate limit)
+- Fixed: closing or moving bookmark tabs while the side panel is closed now updates their bookmark links correctly
+- Fixed: renaming a space now renames its tab group in every window, not just the current one
+- Fixed: a bookmark tab removed from its group with Chrome's "Remove from group", or moved into another space's group, is now unlinked from the bookmark and shows up as a regular tab
+- Fixed: tabs reopened by undo or restored after a Chrome restart now unlink correctly when moved out of their space
+- Fixed: deleting a bookmark (or a folder) in Chrome's bookmark manager while its tab is open now keeps the tab as a regular tab, instead of it disappearing from the sidebar
+- Fixed: sorting the Tabs list by domain no longer ungroups and regroups tabs, so space groups and bookmark tabs stay intact
+- Fixed: occasional "No group with id" error when adding a tab to a space
+- New installs get a lighter default space colour tint
+
 ## 1.0.350
 
 - New: pinned sites and bookmarks notice when their tab navigates away from the saved URL (Arc style)
