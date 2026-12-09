@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { Space, ALL_SPACE } from '../utils/spaceMessages';
 import { SpaceList, useSpaceListKeyboard, useSpaceListHighlight } from './SpaceList';
-import { spaceWindowStateProxy } from '../managers/proxies/spaceWindowStateProxy';
+import { spaceTabManagerProxy } from '../managers/proxies/spaceTabManagerProxy';
 import { spaceManagerProxy } from '../managers/proxies/spaceManagerProxy';
 
 export const SpaceNavigatorApp = () =>
@@ -29,7 +29,7 @@ export const SpaceNavigatorApp = () =>
       console.error('Failed to get spaces:', error);
     });
 
-    spaceWindowStateProxy.getState(windowId).then((state) =>
+    spaceTabManagerProxy.getState(windowId).then((state) =>
     {
       setActiveSpaceId(state.activeSpaceId);
     }).catch((error) =>
@@ -52,7 +52,7 @@ export const SpaceNavigatorApp = () =>
 
   const handleSelect = useCallback((spaceId: string) =>
   {
-    spaceWindowStateProxy.setActiveSpace(windowId, spaceId).then(() => window.close());
+    spaceTabManagerProxy.setActiveSpace(windowId, spaceId).then(() => window.close());
   }, [windowId]);
 
   // displaySpaces is the search-filtered subset of allSpaces

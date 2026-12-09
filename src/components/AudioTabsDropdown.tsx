@@ -23,8 +23,8 @@ export const AudioTabsDropdown = ({
 
     // Activates the tab and switches to its space in one call. This handles
     // tab activation, space lookup, space switching, and history. Background
-    // broadcasts SpaceWindowStateManager's "changed" message to update
-    // SpacesContext (via spaceWindowStateProxy), and an explicit tab
+    // broadcasts the window's new state to update SpacesContext (via
+    // spaceTabManagerProxy's mirror), and an explicit tab
     // activation that scrolls the tab (or bookmark) into view
     try
     {

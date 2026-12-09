@@ -13,6 +13,7 @@
 // activation so the sidebar can scroll to it.
 
 import { ManagerId, makeManagerActionId } from '../proxies/messageRouting';
+import { SpaceWindowState } from '../../utils/spaceMessages';
 
 /** One tab for createTabs to open. */
 export interface NewTab
@@ -44,6 +45,13 @@ export interface CreatedTabs
   tabIds: number[];
   groupId?: number;
 }
+
+/**
+ * Broadcast to every context when a window's active space changes, with the
+ * window's whole resulting state: { windowId, state, senderId? }. The proxy's
+ * mirror applies every one for its window, its own echo included.
+ */
+export const SPACE_TAB_STATE_CHANGED = makeManagerActionId(ManagerId.SPACE_TAB, 'stateChanged');
 
 /**
  * Broadcast on every tab activation, so the sidebar showing that window can
@@ -89,6 +97,12 @@ export interface SpaceTabManagerApi
    * has no group by the time the queue reaches it.
    */
   requestGrouping(windowId: number, tabId: number): void;
+
+  /** The window's state, which says which space it shows. */
+  getState(windowId: number): SpaceWindowState;
+
+  /** Switches the window's active space. Returns the resulting state. */
+  setActiveSpace(windowId: number, spaceId: string): SpaceWindowState;
 
   /**
    * Records a tab's home space, without grouping it. Background needs it to

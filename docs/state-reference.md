@@ -97,8 +97,8 @@ Active space per window
   activeSpaceId: string
 }
 ```
-- Owner: `src/background.ts` (SpaceWindowStateManager class)
-- Consumers: `src/contexts/SpacesContext.tsx` (read-only copy synced via messages)
+- Owner: `SpaceTabManager` in `src/managers/impl/spaceTabManager.ts`, which keeps it in its internal `WindowActiveSpaces` store (`src/managers/impl/windowActiveSpaces.ts`)
+- Consumers: `src/contexts/SpacesContext.tsx` (read-only copy, mirrored through `spaceTabManagerProxy` from the `SpaceTabManager_msg_stateChanged` broadcast)
 - Instances: 1 per window
 - Note: Space-tab membership uses Chrome tab groups (Space.name matches group.title). See `021-recouple-group-space.md`.
 

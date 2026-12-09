@@ -1,6 +1,6 @@
 // Sidebar-side client for background.ts's SpaceManager.
 //
-// Same shape as spaceWindowStateProxy (step 2), minus the per-window
+// Same shape as spaceTabManagerProxy's window-state mirror, minus the per-window
 // filtering: the Space list is not scoped to a window, so there is exactly
 // one mirror per context instead of one per mirrored window.
 //

@@ -1,6 +1,5 @@
 import { fetchFaviconAsBase64, getFaviconUrl } from './utils/favicon';
 import { parseManagerActionId, RoutedManager } from './managers/proxies/messageRouting';
-import { SpaceWindowStateManager } from './managers/impl/spaceWindowStateManager';
 import { SpaceManager } from './managers/impl/spaceManager';
 import { TabHistoryManager } from './managers/impl/tabHistoryManager';
 import { LastAudibleTracker } from './managers/impl/lastAudibleTracker';
@@ -135,7 +134,6 @@ class NewsVersionChecker
 // Initialize trackers
 // =============================================================================
 
-const spaceStateManager = new SpaceWindowStateManager();
 // A renamed or recolored space retitles its Chrome group in every window.
 // spaceTabManager is declared further down; this only runs on a rename, long
 // after both exist.
@@ -158,11 +156,10 @@ const tabAssociationManager: TabAssociationManager = new TabAssociationManager({
   getTabSpace: (windowId, tabId) => spaceTabManager.getTabSpace(windowId, tabId),
   registerTabSpace: (windowId, tabId, spaceId) => spaceTabManager.registerTab(windowId, tabId, spaceId),
 });
-// Owns the grouping queue, the tab-space registry and the window/space/tab
-// orchestration. Holds the active-space store, and reaches the space list and
-// the tab links through callbacks rather than holding those managers.
+// Owns which space each window shows, the tab-space registry, the grouping
+// queue and the window/space/tab orchestration. Reaches the space list and the
+// tab links through callbacks rather than holding those managers.
 const spaceTabManager: SpaceTabManager = new SpaceTabManager({
-  windowStates: spaceStateManager,
   getSpaces: () => spaceManager.getSpaces(),
   isPinnedManagedTab: (windowId, tabId) => tabAssociationManager.isPinnedManagedTab(windowId, tabId),
   isBookmarkManagedTab: (windowId, tabId) => tabAssociationManager.isBookmarkManagedTab(windowId, tabId),
@@ -190,7 +187,6 @@ const stateReady = new Promise<void>((resolve) =>
 
 // Load persisted state
 Promise.all([
-  spaceStateManager.load(),
   spaceManager.load(),
   historyManager.load(),
   groupTracker.load(),
@@ -321,7 +317,6 @@ chrome.windows.onRemoved.addListener(async (windowId) =>
     console.log(`[onRemoved] cleaning up in-memory state for window=${windowId}`);
   }
 
-  spaceStateManager.removeWindow(windowId);
   historyManager.removeWindow(windowId);
   groupTracker.removeWindow(windowId);
   spaceTabManager.removeWindow(windowId);
@@ -453,7 +448,8 @@ chrome.tabs.onCreated.addListener(async (tab) =>
 
 // Every manager that owns messages, keyed by the managerId half of its action
 // strings. Built once here so routing is an exact-match lookup rather than a
-// prefix scan - "Space" would otherwise also match "SpaceWindowState".
+// prefix scan, where a managerId that happens to start another one's would
+// take that manager's messages too.
 const routedManagers = new Map<string, RoutedManager>();
 
 // Registering the same managerId twice would silently give one manager's
@@ -467,7 +463,6 @@ function registerManager(manager: RoutedManager): void
   routedManagers.set(manager.managerId, manager);
 }
 
-registerManager(spaceStateManager);
 registerManager(spaceManager);
 registerManager(historyManager);
 registerManager(lastAudibleTracker);

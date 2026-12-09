@@ -48,7 +48,7 @@ import { ALL_CASES } from './cases';
 
 // SpacesContext (and the other contexts this panel depends on) start with
 // empty/default state and only populate via an async load on mount (the
-// spaceManagerProxy/spaceWindowStateProxy mirror fills, see
+// spaceManagerProxy/spaceTabManagerProxy mirror fills, see
 // SpacesContext.tsx's mount effect) - every pause->close->reopen cycle is a
 // fresh mount, racing that load against whatever the resumed run does next.
 // Give it a moment to settle before driving anything, so

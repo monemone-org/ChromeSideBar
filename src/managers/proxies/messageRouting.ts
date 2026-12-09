@@ -16,7 +16,6 @@ const SEPARATOR = '_msg_';
  * human-readable prefix that shows up in logs, so keep it the class name.
  */
 export const ManagerId = {
-  SPACE_WINDOW_STATE: 'SpaceWindowStateManager',
   SPACES: 'SpaceManager',
   TAB_HISTORY: 'TabHistoryManager',
   LAST_AUDIBLE: 'LastAudibleTracker',

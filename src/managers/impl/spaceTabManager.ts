@@ -17,21 +17,28 @@
 // (handleTabActivated), and unlinking a bookmark tab that leaves its space
 // (onTabGroupChanged).
 //
-// It owns the tab-space registry (TabSpaceRegistry), an internal store that
-// records each bookmark tab's home space. The active-space state
-// (SpaceWindowStateManager) is still its own routed manager, held through
-// SpaceTabDeps until the second half of step 3 in
-// docs/decisions/2026-09-22-space-tab-manager.md turns it into a store too.
+// It owns two internal stores: WindowActiveSpaces, which space each window
+// shows, and TabSpaceRegistry, each bookmark tab's home space. The sidebar
+// mirrors a window's active space through spaceTabManagerProxy. See
+// docs/decisions/2026-09-22-space-tab-manager.md.
 
 import { ManagerId, RoutedManager } from '../proxies/messageRouting';
-import { CreatedTabs, NewTab, SPACE_TAB_TAB_ACTIVATED, SpaceTabManagerApi, TabActivated, TabPlacement } from '../shared/spaceTabManagerApi';
+import {
+  CreatedTabs,
+  NewTab,
+  SPACE_TAB_STATE_CHANGED,
+  SPACE_TAB_TAB_ACTIVATED,
+  SpaceTabManagerApi,
+  TabActivated,
+  TabPlacement,
+} from '../shared/spaceTabManagerApi';
 import { TestGateName } from '../shared/backgroundTestHooksApi';
 import { backgroundTestHooks } from './backgroundTestHooks';
-import { Space } from '../../utils/spaceMessages';
+import { Space, SpaceWindowState } from '../../utils/spaceMessages';
 import { toChromeColor } from '../../utils/groupColors';
 import { FOLLOW_ACTIVE_TAB_KEY, parseFollowActiveTabMode } from '../../utils/followActiveTab';
-import type { SpaceWindowStateManager } from './spaceWindowStateManager';
 import { TabSpaceRegistry } from './tabSpaceRegistry';
+import { WindowActiveSpaces } from './windowActiveSpaces';
 
 // Workaround: chrome.tabGroups.update() sets title/color internally but
 // chrome.tabGroups.query() returns stale data until manual collapse/expand.
@@ -39,16 +46,12 @@ import { TabSpaceRegistry } from './tabSpaceRegistry';
 const ISSUE_52949_WORKAROUND = true;
 
 /**
- * What this manager works with. The active-space store is held directly,
- * since this class takes it over in the second half of step 3. The space
- * list and the tab links belong to managers that stay separate, so those come
- * as callbacks and this class holds no references to SpaceManager or
- * TabAssociationManager.
+ * What this manager reads from the managers that stay separate: the space
+ * list and the tab links. Passed in as callbacks, so this class holds no
+ * references to SpaceManager or TabAssociationManager.
  */
 export interface SpaceTabDeps
 {
-  // window -> active space ('all' when it shows every tab)
-  windowStates: SpaceWindowStateManager;
   getSpaces(): readonly Space[];
   isPinnedManagedTab(windowId: number, tabId: number): boolean;
   isBookmarkManagedTab(windowId: number, tabId: number): boolean;
@@ -204,6 +207,8 @@ export class SpaceTabManager implements RoutedManager, SpaceTabManagerApi
   #placedTabs = new PlacedTabs();
   // window -> tab -> registered space
   #registry: TabSpaceRegistry;
+  // window -> active space ('all' when it shows every tab)
+  #windowStates = new WindowActiveSpaces();
 
   constructor(deps: SpaceTabDeps)
   {
@@ -232,6 +237,16 @@ export class SpaceTabManager implements RoutedManager, SpaceTabManagerApi
       case 'requestGrouping':
         this.requestGrouping(message.windowId as number, message.tabId as number);
         return undefined;
+
+      case 'getState':
+        return this.getState(message.windowId as number);
+
+      case 'setActiveSpace':
+        return this.setActiveSpace(
+          message.windowId as number,
+          message.spaceId as string,
+          message.senderId as string | undefined
+        );
 
       case 'registerTab':
         this.registerTab(message.windowId as number, message.tabId as number, message.spaceId as string);
@@ -278,6 +293,38 @@ export class SpaceTabManager implements RoutedManager, SpaceTabManagerApi
     this.#queueActiveSpaceRequest(windowId, tabId, false);
   }
 
+  /** The window's state, or the default ("All") for a window never switched. */
+  getState(windowId: number): SpaceWindowState
+  {
+    return this.#windowStates.get(windowId);
+  }
+
+  /**
+   * Switches the window's active space and broadcasts the resulting state to
+   * every context. Returns that state, which becomes the ack payload.
+   *
+   * originId identifies the context that asked for this change, and rides
+   * along on the broadcast as senderId - a label saying a sidebar caused it.
+   * Absent for background-internal callers. Every proxy applies the
+   * broadcast regardless of it; see CONTEXT_ID in proxies/messageRouting.ts.
+   */
+  setActiveSpace(windowId: number, spaceId: string, originId?: string): SpaceWindowState
+  {
+    const state = { ...this.#windowStates.get(windowId), activeSpaceId: spaceId };
+    this.#windowStates.set(windowId, state);
+
+    chrome.runtime.sendMessage({
+      action: SPACE_TAB_STATE_CHANGED,
+      windowId,
+      state,
+      senderId: originId,
+    }).catch(() =>
+    {
+      // Sidepanel may not be open - ignore error
+    });
+    return state;
+  }
+
   /**
    * Records a tab's home space, without grouping it. The group-change handler
    * compares against it when the tab joins a group, and getSpaceForTab falls
@@ -312,11 +359,11 @@ export class SpaceTabManager implements RoutedManager, SpaceTabManagerApi
     // Switch to the tab's space, unless the window shows "All", where every
     // tab is already visible
     const destinationSpaceId = await this.getSpaceForTab(tab.windowId, tabId);
-    const currentSpaceId = this.#deps.windowStates.getActiveSpace(tab.windowId);
+    const currentSpaceId = this.getActiveSpace(tab.windowId);
     let spaceSwitched = false;
     if (destinationSpaceId && currentSpaceId !== 'all' && currentSpaceId !== destinationSpaceId)
     {
-      this.#deps.windowStates.setActiveSpace(tab.windowId, destinationSpaceId);
+      this.setActiveSpace(tab.windowId, destinationSpaceId);
       spaceSwitched = true;
     }
 
@@ -394,16 +441,23 @@ export class SpaceTabManager implements RoutedManager, SpaceTabManagerApi
     return this.#registry.getSpace(windowId, tabId);
   }
 
-  /** chrome.windows.onRemoved's entry point: a closed window's tabs need no registry entries. */
+  /** The window's active space id, 'all' when it shows every tab. */
+  getActiveSpace(windowId: number): string
+  {
+    return this.#windowStates.get(windowId).activeSpaceId;
+  }
+
+  /** chrome.windows.onRemoved's entry point: a closed window needs no active space or registry entries. */
   removeWindow(windowId: number): void
   {
+    this.#windowStates.removeWindow(windowId);
     this.#registry.removeWindow(windowId);
   }
 
-  /** Reads the registry back from session storage when the service worker starts. */
-  load(): Promise<void>
+  /** Reads both stores back from session storage when the service worker starts. */
+  async load(): Promise<void>
   {
-    return this.#registry.load();
+    await Promise.all([this.#windowStates.load(), this.#registry.load()]);
   }
 
   /**
@@ -479,10 +533,10 @@ export class SpaceTabManager implements RoutedManager, SpaceTabManagerApi
 
     // Switch to the tab's space, unless following is off or the window shows "All"
     let spaceSwitched = false;
-    const currentSpaceId = this.#deps.windowStates.getActiveSpace(windowId);
+    const currentSpaceId = this.getActiveSpace(windowId);
     if (followMode !== 'off' && destinationSpaceId && currentSpaceId !== 'all' && currentSpaceId !== destinationSpaceId)
     {
-      this.#deps.windowStates.setActiveSpace(windowId, destinationSpaceId);
+      this.setActiveSpace(windowId, destinationSpaceId);
       spaceSwitched = true;
     }
 
@@ -577,7 +631,7 @@ export class SpaceTabManager implements RoutedManager, SpaceTabManagerApi
 
   #queueActiveSpaceRequest(windowId: number, tabId: number, fromCreation: boolean): void
   {
-    const spaceId = this.#deps.windowStates.getActiveSpace(windowId);
+    const spaceId = this.getActiveSpace(windowId);
     if (!spaceId || spaceId === 'all') return;
 
     this.#queueRequest({ tabId, windowId, spaceId, force: false, fromCreation });

@@ -2,7 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { useBookmarkTabsContext } from './BookmarkTabsContext';
 import { useBookmarks } from '../hooks/useBookmarks';
 import { Space, ALL_SPACE } from '../utils/spaceMessages';
-import { spaceWindowStateProxy } from '../managers/proxies/spaceWindowStateProxy';
+import { spaceTabManagerProxy } from '../managers/proxies/spaceTabManagerProxy';
 import { useSpaceWindowState } from '../hooks/useSpaceWindowState';
 import { spaceManagerProxy } from '../managers/proxies/spaceManagerProxy';
 import { useSpaces } from '../hooks/useSpaces';
@@ -147,7 +147,7 @@ export const SpacesProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const spaces = useSpaces();
 
   // ---------------------------------------------------------------------------
-  // Per-window state (read-only mirror of spaceWindowStateProxy's store,
+  // Per-window state (read-only mirror of spaceTabManagerProxy's store,
   // kept current by background.ts's broadcasts - see useSpaceWindowState)
   // ---------------------------------------------------------------------------
   const [windowId, setWindowId] = useState<number | null>(null);
@@ -166,7 +166,7 @@ export const SpacesProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
         Promise.all([
           spaceManagerProxy.load(),
-          spaceWindowStateProxy.mirrorWindow(window.id),
+          spaceTabManagerProxy.mirrorWindow(window.id),
         ]).then(([loadedSpaces]) =>
         {
           // Initialize with debug spaces if empty (dev mode only)
@@ -306,7 +306,7 @@ export const SpacesProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, []);
 
   // ---------------------------------------------------------------------------
-  // Per-window state operations (mutate via spaceWindowStateProxy, mirror
+  // Per-window state operations (mutate via spaceTabManagerProxy, mirror
   // updates via its ack and its "changed" broadcast listener)
   // ---------------------------------------------------------------------------
 
@@ -322,14 +322,14 @@ export const SpacesProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     {
       if (import.meta.env.DEV)
       {
-        console.log('[SpaceContext] spaceWindowStateProxy.setActiveSpace', {
+        console.log('[SpaceContext] spaceTabManagerProxy.setActiveSpace', {
           windowId,
           spaceId,
           source
         });
       }
 
-      spaceWindowStateProxy.setActiveSpace(windowId, spaceId);
+      spaceTabManagerProxy.setActiveSpace(windowId, spaceId);
     }
   }, [windowId]);
 

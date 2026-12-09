@@ -1,6 +1,6 @@
 // Sidebar-side client for background.ts's TabAssociationManager.
 //
-// Per-window state, so this follows spaceWindowStateProxy's shape rather than
+// Per-window state, so this follows spaceTabManagerProxy's mirror rather than
 // pinnedSitesManagerProxy's: the context says which window it mirrors through
 // mirrorWindow(), and broadcasts about any other window are ignored. A mirror
 // holding several windows' maps at once would no longer name a single value
