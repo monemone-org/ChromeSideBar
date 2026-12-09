@@ -383,7 +383,7 @@ B.3c with the space renamed between the close and the undo. Undo puts the tab ba
 
 ### B.3e Undo after renaming the space recreates the closed group with the new name
 
-B.3d without the regular tab. The bookmark's tab is the only tab in its space, so closing it closes the space's group. Undo has to make a new group, and it must title it with the space's current name, not the name it had at the close. Otherwise the tab lands in a group that matches no space, and the next tab opened in the space gets a second group.
+B.3d without the regular tab. The bookmark's tab is the only tab in its space, so closing it closes the space's group. Undo has to make a new group, and it must title it with the space's current name, not the name it had at the close. Otherwise the tab lands in a group that matches no space, and the next tab opened in the space gets a second group. Fixed: undo puts the tab back into its space by the space's id, which finds or creates the group under the space's current name.
 
 | Step | Action | Expected Result |
 | ---- | ------ | --------------- |

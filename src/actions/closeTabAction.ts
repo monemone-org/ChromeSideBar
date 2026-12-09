@@ -155,10 +155,30 @@ export class CloseTabAction implements UndoableAction
     {
       try
       {
-        // Recreate the tab, in its old group when it had one
+        // Recreate the tab: in its space's group when its space is known,
+        // else in its old group when it had one, else ungrouped
         let newTabId: number | undefined;
 
-        if (snapshot.groupId !== -1 && snapshot.groupTitle !== undefined)
+        // The space the tab was in at close time, if it still exists. A space
+        // deleted since then falls back to the old group below
+        const space = snapshot.spaceId
+          ? spaceManagerProxy.snapshot.find(s => s.id === snapshot.spaceId)
+          : undefined;
+
+        if (space)
+        {
+          // Back into the space's group, found by the space's current name or
+          // created with its current name and color. A space renamed since
+          // the close still gets its own group back, not an orphan group
+          // with the old title (B.3e)
+          const { tabIds } = await spaceTabManagerProxy.createTabs(
+            this.windowId,
+            [{ url: snapshot.url, index: snapshot.index }],
+            { kind: 'space', spaceId: space.id }
+          );
+          newTabId = tabIds[0];
+        }
+        else if (snapshot.groupId !== -1 && snapshot.groupTitle !== undefined)
         {
           // SpaceTabManager creates and groups the tab as one job, so
           // background's own grouping of the new tab cannot move it out of
@@ -207,8 +227,9 @@ export class CloseTabAction implements UndoableAction
           try
           {
             // The space whose group the tab was in when it closed, recorded
-            // by do() so a space renamed since then is still found
-            await this.restoreAssociation(newTabId, snapshot.itemKey, snapshot.spaceId);
+            // by do() so a space renamed since then is still found. None if
+            // that space was deleted since
+            await this.restoreAssociation(newTabId, snapshot.itemKey, space?.id);
           }
           catch (err)
           {

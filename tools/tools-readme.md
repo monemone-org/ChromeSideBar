@@ -83,7 +83,7 @@ The exit code tells you the result of the run:
 Two lists near the top of the script tell the driver which results are expected:
 
 - `EXPECTED_MANUAL_CASE_IDS` contains P.10. P.10 has a pause that no driver can do: it needs a pin that somebody makes in the sidebar of a second window. When the driver gets to a pause that needs a person, it discards the run of that case and records the case as skipped. It then starts the remaining cases of the batch again. A skip of P.10 is expected. A skip of P.6 is expected only when the profile guard refused to clear browsing data. A skip of any other case fails the run.
-- `KNOWN_GAP_FAILING_STEPS` gives the exact names of the steps that are expected to fail, for each case with a documented known gap. Today the only such case is B.3e. A failure at one of those steps does not fail the run. A failure at any other step of the same case fails the run. When a known-gap case starts to pass, the summary tells you. When a gap is fixed, remove its case from this list. When a new gap is documented, add it.
+- `KNOWN_GAP_FAILING_STEPS` gives the exact names of the steps that are expected to fail, for each case with a documented known gap. Today the list is empty. A failure at one of those steps does not fail the run. A failure at any other step of the same case fails the run. When a known-gap case starts to pass, the summary tells you. When a gap is fixed, remove its case from this list. When a new gap is documented, add it.
 
 ### P.6 and the profile guard
 

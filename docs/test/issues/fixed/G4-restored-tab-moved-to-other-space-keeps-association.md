@@ -41,7 +41,7 @@ The space is stored, not worked out from the bookmark's folder. A bookmark tab o
 
 ## Not covered
 
-If the closed tab was the last one in its space's group, and the space is renamed before the undo, undo recreates the group with the old title and color. The tab lands in a group that matches no space (B.3e, open).
+Nothing known. B.3e, where the closed tab was the last one in its space's group and the space is renamed before the undo, is fixed too: undo puts the tab back through `SpaceTabManager`'s space placement, which finds or creates the group by the space's current name and color. A space deleted since the close falls back to the old group title and color, and the tab is not registered.
 
 ## Status
 

@@ -62,13 +62,9 @@ const DIST_DIR = resolve(TOOLS_DIR, '..', 'dist');
 // Cases with an assertion documented as currently expected to fail (known
 // gaps), with the exact step names expected to fail. A failure at one of
 // these steps does not fail the run; a failure at any other step of the same
-// case does. G1 (B.5, B.5b) and G2 (A.3, A.5, A.6, A.6c) are fixed and no
-// longer listed.
-const KNOWN_GAP_FAILING_STEPS = {
-  // B.3e: undo recreates the space's closed group with the name it had at
-  // close time, so after a rename the tab lands in a group outside its space
-  'B.3e': ['Tab "reopenedTab" is in space "spaceA"'],
-};
+// case does. Empty today: G1 (B.5, B.5b), G2 (A.3, A.5, A.6, A.6c) and G4
+// (B.3e) are fixed.
+const KNOWN_GAP_FAILING_STEPS = {};
 
 // Cases with a pause no driver can do (P.10 needs a pin made in a second
 // window's sidebar). Skipping these is expected. A skip because the profile

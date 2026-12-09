@@ -297,12 +297,12 @@ export const B3D_UNDO_CLOSE_AFTER_RENAME_THEN_MOVE: TestCase = {
 
 // B.3d without the dummy tab: the bookmark tab is its space's only tab, so
 // closing it closes the space's group too. Undo then has to make a new group,
-// and today it titles it with the name the space had at the close. After a
-// rename that title matches no space, so the reopened tab lands in an orphan
-// group outside its space, and the next tab opened in the space gets a second
-// group. Undo should make the group with the space's current name instead,
-// and register the tab with that space, so moving it into another space's
-// group afterwards unlinks it (G4).
+// and it must title it with the space's current name. Titled with the name
+// the space had at the close, the group matches no space after a rename, so
+// the reopened tab lands in an orphan group outside its space, and the next
+// tab opened in the space gets a second group. Undo also registers the tab
+// with that space, so moving it into another space's group afterwards
+// unlinks it (G4).
 export const B3E_UNDO_CLOSE_LAST_TAB_AFTER_RENAME: TestCase = {
   id: 'B.3e',
   title: 'Undo after renaming the space recreates the closed group with the space\'s new name',
