@@ -408,21 +408,36 @@ export const Toolbar = forwardRef<HTMLButtonElement, ToolbarProps>(({
     };
   }, [showSyntaxHelp]);
 
+  const focusInputWithCursorAtEnd = useCallback(() =>
+  {
+    const input = inputRef.current;
+    if (input)
+    {
+      input.focus();
+      // Use setSelectionRange for controlled inputs to avoid fighting with React
+      const len = input.value.length;
+      input.setSelectionRange(len, len);
+    }
+  }, []);
+
+  // Move the focus into the search text box when the search bar is shown
+  // (the magnifying glass button), so you can type straight away. Only on a
+  // change from hidden to shown: a sidebar that opens with the bar already
+  // showing leaves the focus where it is.
+  const prevShowFilterAreaRef = useRef(showFilterArea);
+  useEffect(() =>
+  {
+    const wasShown = prevShowFilterAreaRef.current;
+    prevShowFilterAreaRef.current = showFilterArea;
+    if (showFilterArea && !wasShown)
+    {
+      focusInputWithCursorAtEnd();
+    }
+  }, [showFilterArea, focusInputWithCursorAtEnd]);
+
   // Listen for Chrome extension commands directly
   useEffect(() =>
   {
-    const focusInputWithCursorAtEnd = () =>
-    {
-      const input = inputRef.current;
-      if (input)
-      {
-        input.focus();
-        // Use setSelectionRange for controlled inputs to avoid fighting with React
-        const len = input.value.length;
-        input.setSelectionRange(len, len);
-      }
-    };
-
     const handleCommand = (command: string) =>
     {
       if (command === 'focus-filter-input')
@@ -433,7 +448,7 @@ export const Toolbar = forwardRef<HTMLButtonElement, ToolbarProps>(({
 
     chrome.commands.onCommand.addListener(handleCommand);
     return () => chrome.commands.onCommand.removeListener(handleCommand);
-  }, []);
+  }, [focusInputWithCursorAtEnd]);
 
   // Handle input keydown for ArrowDown to open dropdown, Enter to commit
   const handleInputKeydown = useCallback((e: React.KeyboardEvent<HTMLInputElement>) =>

@@ -4,7 +4,7 @@
 import { TestCase } from '../types';
 import { createTestBookmark, createTestBookmarkInFolder, createTestSpace, createTestSubfolder, createTestSubfolderInFolder, TEST_SPACE_VIDEO_NAME, TEST_SPACE_WORK_NAME, testOtherDomainUrl, testUrl } from '../fixtures';
 import { actionStep, activateTabNative, assertStep, dragTabRowToSpaceIcon, moveBookmarkTabToTabs, openBookmarkTab, openFillerBookmarksUntilScrollable, openNewTabNative, openRegularTab, setFollowActiveTabMode, showActiveTab, sortTabsListByDomain, switchSpaceVerified } from '../actions';
-import { sleep, waitFor } from '../stepHelpers';
+import { SimulatedMouse, sleep, waitFor } from '../stepHelpers';
 import { assertBookmarkLoaded, assertBookmarkRowExists, assertSidebarShowsSpace, assertTabExists, assertTabInSpace, assertTabInSpaceWithin, assertTabRowVisible } from '../assertions';
 
 // F.1 - dragging a tab row onto a space in the space bar. The move that drop
@@ -305,10 +305,80 @@ export const F5_SORT_REFETCHES_ONCE: TestCase = {
   ],
 };
 
+// F.6 - clicking the magnifying glass button on the toolbar shows the search
+// bar and puts the focus in its text box, so you can type straight away.
+// Done with the real button (simulated mouse), as a person would.
+const F6_SHOW_BUTTON = 'button[title="Show search bar"]';
+const F6_HIDE_BUTTON = 'button[title="Hide search bar"]';
+const F6_INPUT = 'input[placeholder="Filter by title or URL..."]';
+// How long the focus has to arrive after the text box is shown
+const F6_FOCUS_TIMEOUT_MS = 1000;
+
+/** Describes the focused element for a failure message. */
+function describeFocus(): string
+{
+  const el = document.activeElement;
+  if (!el || el === document.body) return 'nothing (the page body)';
+  const title = el.getAttribute('title') ?? el.getAttribute('aria-label') ?? el.getAttribute('placeholder');
+  return `<${el.tagName.toLowerCase()}>${title ? ` "${title}"` : ''}`;
+}
+
+/** Clicks the toolbar's magnifying glass button, waiting for the search bar to show or hide. */
+async function clickSearchBarToggle(selector: string, shown: boolean): Promise<void>
+{
+  const button = document.querySelector<HTMLElement>(selector);
+  if (!button) throw new Error(`the toolbar has no ${selector} button`);
+  await new SimulatedMouse().click(button, 'the toolbar\'s magnifying glass button');
+  await waitFor(
+    () => (document.querySelector(F6_INPUT) !== null) === shown,
+    2000,
+    () => `the search bar did not ${shown ? 'show' : 'hide'} after clicking the magnifying glass button`
+  );
+}
+
+export const F6_SEARCH_BUTTON_FOCUSES_INPUT: TestCase = {
+  id: 'F.6',
+  title: 'The magnifying glass button shows the search bar with the focus in its text box',
+  steps: [
+    // Precondition: the search bar starts hidden, and nothing in it has focus
+    actionStep('Hide the search bar if it is showing', async (ctx) =>
+    {
+      const wasShown = document.querySelector(F6_HIDE_BUTTON) !== null;
+      ctx.refs.set('f6WasShown', wasShown);
+      if (wasShown) await clickSearchBarToggle(F6_HIDE_BUTTON, false);
+      (document.activeElement as HTMLElement | null)?.blur();
+    }),
+
+    actionStep('Click the magnifying glass button on the toolbar', async () =>
+    {
+      await clickSearchBarToggle(F6_SHOW_BUTTON, true);
+    }),
+
+    assertStep('The search text box has the focus', async () =>
+    {
+      await waitFor(
+        () => document.activeElement !== null && document.activeElement === document.querySelector(F6_INPUT),
+        F6_FOCUS_TIMEOUT_MS,
+        () => `the search text box showed, but the focus is on ${describeFocus()}`
+      );
+    }),
+
+    // Leave the search bar the way the tester had it (hiding it clears its text)
+    actionStep('Put the search bar back the way it was', async (ctx) =>
+    {
+      if (ctx.refs.get('f6WasShown') !== true && document.querySelector(F6_HIDE_BUTTON))
+      {
+        await clickSearchBarToggle(F6_HIDE_BUTTON, false);
+      }
+    }),
+  ],
+};
+
 export const SECTION_F_CASES: TestCase[] = [
   F1_DRAG_TAB_TO_SPACE,
   F2_MOVE_BOOKMARK_TAB_TO_TABS,
   F3_NEW_TAB_JOINS_ACTIVE_SPACE,
   F4_SHOW_ACTIVE_TAB_DEEPLY_NESTED,
   F5_SORT_REFETCHES_ONCE,
+  F6_SEARCH_BUTTON_FOCUSES_INPUT,
 ];

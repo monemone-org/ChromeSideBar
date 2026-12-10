@@ -10,12 +10,12 @@ This audit looks for memory and resource leaks in the extension. It checks for c
 
 | Fix Status | Issue # | Description | Priority | Recommended | Dev Notes |
 |---|---|---|---|---|---|
-|   | 1 | Background `removeWindow()` methods don't update session storage, so a closed window's state comes back after a service worker restart | Low | Yes | Fixed in the four `removeWindow()` methods. Covered by in-panel case E.4 |
-|   | 2 | The sidebar's per-window session keys (`scrollTop_*`, `tabGroupExpandedState_*`) are never removed | Low | Yes | Background removes them in `windows.onRemoved`, key formats shared in `src/utils/sidebarSessionKeys.ts`. Covered by in-panel case E.5 |
-|   | 3 | Per-space data in local storage outlives a deleted space, and stays there across restarts | Low | Yes | Went with removing on delete and restoring on undo (`DeleteSpaceAction`), plus a prune at background startup for older leftovers. Covered by Test Runner Z.1 to Z.6, and E.6 for the startup prune |
-|   | 4 | Stale `windowId` in `useTabs`, so the batch-close suppression never runs | Low | Yes | Option A plus a guard: the effect waits for `windowId` and lists it as a dependency, so its listeners are attached once, with the real id. Covered by in-panel case F.5 |
-|   | 5 | `audibleTabs` in BookmarkTabsContext tracks every tab, not just managed ones | Low | No | |
-|   | 6 | A `PlacedTabs` entry stays until its tab closes when the tab was created in "All" | Low | No | |
+| Fixed | 1 | Background `removeWindow()` methods don't update session storage, so a closed window's state comes back after a service worker restart | Low | Yes | Fixed in the four `removeWindow()` methods. Covered by in-panel case E.4 |
+| Fixed | 2 | The sidebar's per-window session keys (`scrollTop_*`, `tabGroupExpandedState_*`) are never removed | Low | Yes | Background removes them in `windows.onRemoved`, key formats shared in `src/utils/sidebarSessionKeys.ts`. Covered by in-panel case E.5 |
+| Fixed | 3 | Per-space data in local storage outlives a deleted space, and stays there across restarts | Low | Yes | Went with removing on delete and restoring on undo (`DeleteSpaceAction`), plus a prune at background startup for older leftovers. Covered by Test Runner Z.1 to Z.6, and E.6 for the startup prune |
+| Fixed | 4 | Stale `windowId` in `useTabs`, so the batch-close suppression never runs | Low | Yes | Option A plus a guard: the effect waits for `windowId` and lists it as a dependency, so its listeners are attached once, with the real id. Covered by in-panel case F.5 |
+| Won't fix | 5 | `audibleTabs` in BookmarkTabsContext tracks every tab, not just managed ones | Low | No | |
+| Won't fix | 6 | A `PlacedTabs` entry stays until its tab closes when the tab was created in "All" | Low | No | |
 
 ### What was checked and found fine
 

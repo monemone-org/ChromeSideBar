@@ -1564,7 +1564,9 @@ const PanelScripts = {
 
   clickMenuItem: function clickMenuItem(label)
   {
-    const items = [...document.querySelectorAll('[role=menuitem]')];
+    // The sidebar's own menu items (components/menu/MenuBase.tsx) are plain
+    // divs with no role, so they are found by MenuBase's cursor-pointer class
+    const items = [...document.querySelectorAll('[role=menuitem], div.cursor-pointer')];
     const item = items.find(element => element.innerText.trim() === label);
     if (!item) return false;
     item.click();
@@ -2336,7 +2338,9 @@ class TestRunDriver
     const prefix = `chrome-extension://${this.extensionId}/`;
     const running = (await this.browser.targets(10000)).filter(t => t.type === 'service_worker' && t.url.startsWith(prefix));
 
+    // The domain has to be enabled on the session before it takes commands
     const sessionId = await this.pool.sessionFor(helper.targetId);
+    await this.browser.send('ServiceWorker.enable', {}, sessionId, 10000);
     await this.browser.send('ServiceWorker.stopAllWorkers', {}, sessionId, 10000);
 
     // Wait for the old worker targets to go: a fresh worker may legitimately start meanwhile
