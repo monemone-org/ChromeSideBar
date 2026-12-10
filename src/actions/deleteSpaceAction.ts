@@ -4,6 +4,7 @@ import { Space } from '../contexts/SpacesContext';
 import { toChromeColor } from '../utils/groupColors';
 import { spaceManagerProxy } from '../managers/proxies/spaceManagerProxy';
 import { spaceTabManagerProxy } from '../managers/proxies/spaceTabManagerProxy';
+import { SpacePreferences, SpacePreferencesSnapshot } from '../utils/spaceLocalKeys';
 
 interface TabSnapshot
 {
@@ -19,12 +20,14 @@ interface SpaceSnapshot
   space: Space;
   index: number;
   tabs: TabSnapshot[];
+  // Expanded bookmark folders and last used "Add to Bookmark" folder
+  preferences?: SpacePreferencesSnapshot;
 }
 
 /**
  * Undoable action for deleting a space.
- * Snapshots the space definition and its grouped tabs before deletion,
- * so the space and tabs can be restored on undo.
+ * Snapshots the space definition, its grouped tabs and its preferences before
+ * deletion, so the space, tabs and preferences can be restored on undo.
  */
 export class DeleteSpaceAction implements UndoableAction
 {
@@ -124,6 +127,10 @@ export class DeleteSpaceAction implements UndoableAction
     // background before the removal does.
     await spaceManagerProxy.removeSpace(this.spaceId);
 
+    // The space's preferences live in local storage, which outlives restarts,
+    // so they go with the space. Kept in the snapshot for undo.
+    this.snapshot.preferences = await SpacePreferences.take(this.spaceId);
+
     // Build description
     this.description = `Deleted space "${truncateTitle(space.name)}"`;
 
@@ -152,6 +159,12 @@ export class DeleteSpaceAction implements UndoableAction
     // list has since shrunk below it. SpaceManager does the insert against
     // its own list, so nothing here has to read the current list first.
     await spaceManagerProxy.addSpace(this.snapshot.space, this.snapshot.index);
+
+    // Bring back the preferences do() removed, under the same space id
+    if (this.snapshot.preferences)
+    {
+      await SpacePreferences.restore(this.snapshot.space.id, this.snapshot.preferences);
+    }
 
     // Recreate tabs sorted by index ascending
     if (this.snapshot.tabs.length > 0)

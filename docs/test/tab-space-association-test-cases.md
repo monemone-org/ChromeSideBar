@@ -103,6 +103,7 @@ The Test Runner has a "Manual" checkbox. When you turn it on, each step that the
 | E.3  | Yes, needs the driver or a person |
 | E.4  | Yes     |
 | E.5  | Yes     |
+| E.6  | Yes, needs the driver or a person |
 | F.1  | Yes     |
 | F.2  | Yes     |
 | F.3  | Yes     |
@@ -135,6 +136,16 @@ The Test Runner has a "Manual" checkbox. When you turn it on, each step that the
 | U.2  | Yes     |
 | U.3  | Yes     |
 
+Sections V to Z are the unit tests that used to run from their own items in the DEV dropdown. They have no manual steps in this document, and each one runs without a pause:
+
+- V: the filter search parser (`src/tests/searchParserTest.ts`)
+- W: closing tabs and undo (`src/tests/closeTabActionTest.ts`)
+- X: deleting bookmarks and undo (`src/tests/deleteBookmarkActionTest.ts`). The last ten cases each build a new random bookmark tree every time they run.
+- Y: deleting pinned sites and undo (`src/tests/deletePinnedSiteActionTest.ts`)
+- Z: deleting a space and undo (`src/tests/deleteSpaceActionTest.ts`)
+
+Y and Z replace the whole pin list or space list with test data while a case runs. Each case saves your own list first and puts it back when it ends, also when it fails.
+
 All of Section P is automated in `src/tests/inpanel/cases/sectionP.ts`. Its pin changes go through the same `usePinnedSites` callbacks that the pinned bar uses. They do not call the proxy below those callbacks. Thus a fault in a hook callback makes a case fail. The list for Section P at the end of this part gives the limits of its four rows that are not a plain "Yes".
 
 C.2a to C.2e end with variant steps that start "Repeat, but ...". Each variant runs as its own case, with the variant in its name. Two examples are `C.2b (same space)` and `C.2e (same space, collapsed folder)`. C.2f runs its same-space pick (step 4) at its own end.
@@ -143,7 +154,7 @@ Some "Yes" rows cover the main flow of a case but not every step. These parts ar
 
 - D.1 step 3. It needs the sidebar of a second window.
 - The press-and-hold gesture of C.2d. The automated case makes the two proxy calls that the dropdown makes (`getHistoryDetails`, `navigateToIndex`). Thus it covers only the background half. C.2g covers the other half: the 300 ms hold timer, the branch between a quick click and a hold in `handleHistoryMouseUp` of `Toolbar.tsx`, the dropdown display, and the click on an entry.
-- The reload of the extension in E.1, the stop of the service worker in E.3 and P.8, and the clear of browsing data in P.6. The driver does these. Without the driver, you do them at a pause, and the runner checks the result.
+- The reload of the extension in E.1, the stop of the service worker in E.3, E.6 and P.8, and the clear of browsing data in P.6. The driver does these. Without the driver, you do them at a pause, and the runner checks the result.
 
 B.4 and E.2 are manual. B.4 closes the window that holds the panel, and E.2 restarts the browser. Both stop the runner in the middle of the case. Also, in E.2 Chrome gives new tab IDs to the restored tabs. The saved references of the runner cannot find those tabs again.
 
@@ -720,6 +731,16 @@ The second window's sidebar is never opened, so the case writes the keys itself,
 | 1    | Open a second window. Write sidebar keys for it, and for a made-up window id that no window has | - |
 | 2    | Close the second window | The second window's keys are gone. The made-up window's keys are still there |
 
+### E.6 Background startup removes preferences of deleted spaces
+
+Each space keeps two preferences in local storage: which bookmark folders are expanded, and the folder that "Add to Bookmark" last used. Deleting a space removes them, and undo puts them back (Test Runner section Z). Spaces deleted before that fix left them behind, so `SpaceManager.load()` removes the preferences of every space that is not in the space list. The case is automated in `src/tests/inpanel/cases/sectionE.ts`. The stop of the service worker is done by the driver, or by you at the pause, as in E.3.
+
+| Step | Action | Expected Result |
+| ---- | ------ | --------------- |
+| 1    | Write both preferences for a test space, and for a made-up space id that no space has | Both are in local storage |
+| 2    | Stop the service worker | - |
+| 3    | Wake the worker with a call to background | The made-up space's preferences are gone. The test space's preferences are still there |
+
 ---
 
 ## Section F - Regression check on pre-existing behavior
@@ -773,7 +794,7 @@ This is a regression check for the mirror, which is a plain store and not React 
 
 ### P.3 Delete and undo restores position
 
-This case runs `DeletePinnedSiteAction` through the manager. The only other test is the "Unit Test Do/Undo Delete Pinned Sites" item in the DEV dropdown. That test writes the full pin list as its setup. This case does the same check with pins that you can see.
+This case runs `DeletePinnedSiteAction` through the manager. The only other test is section Y of the Test Runner. That test writes the full pin list as its setup, and puts your own pins back afterwards. This case does the same check with pins that you can see.
 
 | Step | Action | Expected Result |
 | ---- | ------ | --------------- |

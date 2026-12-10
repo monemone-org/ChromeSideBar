@@ -18,6 +18,7 @@ import {
   applyUpdateSpaceFolderPaths,
 } from '../shared/spaceManagerApi';
 import { SPACES_STORAGE_KEY, Space } from '../../utils/spaceMessages';
+import { SpacePreferences } from '../../utils/spaceLocalKeys';
 
 // Walk bookmark tree matching path string as a prefix chain to build segment array.
 // Returns the title segments (one per folder level) or null if not found.
@@ -117,6 +118,17 @@ export class SpaceManager implements RoutedManager, SpaceManagerApi
     let spaces: Space[] = result[SPACES_STORAGE_KEY] || [];
     spaces = await this.migrate(spaces);
     this.spaces = spaces;
+
+    // Remove the preferences of spaces deleted before DeleteSpaceAction
+    // cleaned up after itself. A failure here must not stop the load.
+    try
+    {
+      await SpacePreferences.pruneExcept(new Set(spaces.map(s => s.id)));
+    }
+    catch (error)
+    {
+      console.error('[SpaceManager] Failed to prune deleted spaces\' preferences:', error);
+    }
   }
 
   /**

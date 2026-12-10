@@ -56,6 +56,7 @@ import { SyntheticListenerMap } from '@dnd-kit/core/dist/hooks/utilities';
 import { useUnifiedDnd, DropHandler } from '../contexts/UnifiedDndContext';
 import { DragData, DragFormat, DragItem, DropData, createBookmarkDragData, createBookmarkDragItem, acceptsFormatsIf, getPrimaryItem, getItemsByFormat, hasFormat } from '../types/dragDrop';
 import { getFaviconUrl } from '../utils/favicon';
+import { SpaceLocalKeys } from '../utils/spaceLocalKeys';
 import { saveTabGroupAsBookmarkFolder } from '../utils/bookmarkOperations';
 import { useFindSpaceForFolder } from '../hooks/useFindSpaceForFolder';
 import { UndoableAction } from '../actions/types';
@@ -71,7 +72,7 @@ const MOBILE_BOOKMARKS_ID = '3';
 
 // Storage key for persisting folder expand/collapse state across restarts (keyed by space only)
 const getExpandedStateKey = (spaceId: string) =>
-  `bookmarkExpandedState_${spaceId}`;
+  SpaceLocalKeys.bookmarkExpandedState(spaceId);
 
 // Marker shown between favicon and title when a bookmark's tab has navigated
 // away from the saved URL (reads as "bookmark / current page", like Arc)

@@ -50,6 +50,10 @@ export type BackgroundTestHookRequest =
   // Whether anything listens on chrome.commands.onCommand, i.e. whether a
   // real key press would reach handleCommand
   | { op: 'hasShortcutListener' }
+  // An id background picks once each time the service worker starts. A case
+  // that stops the worker reads it before and after, to tell whether the
+  // worker really started again
+  | { op: 'getWorkerStartId' }
   // Release every gate and forget every armed failure
   | { op: 'reset' };
 

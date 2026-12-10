@@ -1,8 +1,9 @@
 // Unit tests for CloseTabAction
-// Run via the "Unit Test Do/Undo Close Tabs" menu item (dev mode only)
+// Run from the Test Runner as section W (dev mode only)
 
 import { CloseTabAction } from '../actions/closeTabAction';
-import { TestResult } from './testUtils';
+import { TestCase } from './inpanel/types';
+import { unitTestCase, withKeeperTab, withoutCasePrefix } from './testUtils';
 
 // --- Types ---
 
@@ -482,27 +483,13 @@ const TEST_CASES: CloseTabTestCase[] = [
 
 // --- Test Runner ---
 
-export async function runCloseTabTests(
-  onShowToast: (message: string) => void
-): Promise<void>
+/** Runs one case: set up the tabs, close the selected ones, undo. Throws on the first mismatch. */
+async function runCloseTabCase(testCase: CloseTabTestCase, windowId: number): Promise<void>
 {
-  console.log('=== CloseTabAction Tests ===');
+  console.log(`\n--- ${testCase.name} ---`);
 
-  const windowId = await new Promise<number>((resolve) =>
+  await withKeeperTab(windowId, async (keeperTabId) =>
   {
-    chrome.windows.getCurrent((win) => resolve(win.id!));
-  });
-
-  // Create a keeper tab so the window survives when all test tabs are closed
-  const keeper = await chrome.tabs.create({ url: 'about:blank', active: false, windowId });
-  const keeperTabId = keeper.id!;
-
-  const results: TestResult[] = [];
-
-  for (const testCase of TEST_CASES)
-  {
-    console.log(`\n--- ${testCase.name} ---`);
-
     let setup: SetupResult | null = null;
 
     try
@@ -518,12 +505,7 @@ export async function runCloseTabTests(
       console.log(`  Setup:\n${formatShapes(setupState)}`);
 
       const setupCheck = tabShapesEqual(originalShape, setupState);
-      if (!setupCheck.equal)
-      {
-        console.error(`  FAIL Setup: ${setupCheck.diff}`);
-        results.push({ name: testCase.name, passed: false, error: `Setup: ${setupCheck.diff}` });
-        continue;
-      }
+      if (!setupCheck.equal) throw new Error(`Setup: ${setupCheck.diff}`);
 
       // Collect selected tab IDs
       const selectedIndices = testCase.selectionOrder
@@ -553,12 +535,7 @@ export async function runCloseTabTests(
       console.log(`  Description: "${action.description}"`);
 
       const doCheck = tabShapesEqual(testCase.expectedAfterDo, afterDoState);
-      if (!doCheck.equal)
-      {
-        console.error(`  FAIL After do(): ${doCheck.diff}`);
-        results.push({ name: testCase.name, passed: false, error: `After do(): ${doCheck.diff}` });
-        continue;
-      }
+      if (!doCheck.equal) throw new Error(`After do(): ${doCheck.diff}`);
 
       // --- undo() ---
       await action.undo();
@@ -568,57 +545,16 @@ export async function runCloseTabTests(
       console.log(`  After undo():\n${formatShapes(afterUndoState)}`);
 
       const undoCheck = tabShapesEqual(originalShape, afterUndoState);
-      if (!undoCheck.equal)
-      {
-        console.error(`  FAIL After undo(): ${undoCheck.diff}`);
-        results.push({ name: testCase.name, passed: false, error: `After undo(): ${undoCheck.diff}` });
-        continue;
-      }
-
-      console.log('  PASS');
-      results.push({ name: testCase.name, passed: true });
-    }
-    catch (err)
-    {
-      const error = `Exception: ${err instanceof Error ? err.message : String(err)}`;
-      console.error(`  FAIL ${error}`);
-      results.push({ name: testCase.name, passed: false, error });
+      if (!undoCheck.equal) throw new Error(`After undo(): ${undoCheck.diff}`);
     }
     finally
     {
       // Cleanup test tabs and bookmarks
       await cleanup(windowId, keeperTabId, setup?.bookmarkIds ?? []);
     }
-  }
-
-  // Close keeper tab
-  try { await chrome.tabs.remove(keeperTabId); }
-  catch { /* ignore */ }
-
-  // Report results
-  const passed = results.filter(r => r.passed).length;
-  const failed = results.filter(r => !r.passed).length;
-
-  console.log('\n--- Results ---');
-  for (const r of results)
-  {
-    if (r.passed)
-    {
-      console.log(`✓ ${r.name}`);
-    }
-    else
-    {
-      console.error(`✗ ${r.name}: ${r.error}`);
-    }
-  }
-  console.log(`${passed}/${results.length} passed`);
-
-  if (failed === 0)
-  {
-    onShowToast(`All ${passed} tests passed`);
-  }
-  else
-  {
-    onShowToast(`${failed}/${results.length} tests failed — see console`);
-  }
+  });
 }
+
+// Section W: one runner case per test case
+export const SECTION_W_CASES: TestCase[] = TEST_CASES.map((testCase, i) =>
+  unitTestCase(`W.${i + 1}`, withoutCasePrefix(testCase.name), (windowId) => runCloseTabCase(testCase, windowId)));

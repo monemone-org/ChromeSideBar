@@ -1142,42 +1142,6 @@ function App() {
             {import.meta.env.DEV && (
               <>
                 <DropdownMenu.Separator />
-                <DropdownMenu.Item onSelect={async () => {
-                  const { runSearchParserTests } = await import('./tests/searchParserTest');
-                  runSearchParserTests(showToast);
-                }}>
-                  <span className="w-[14px] mr-2" />
-                  Unit Test Search Parser
-                </DropdownMenu.Item>
-                <DropdownMenu.Item onSelect={async () => {
-                  const { runDeleteBookmarkTests } = await import('./tests/deleteBookmarkActionTest');
-                  await runDeleteBookmarkTests(showToast);
-                }}>
-                  <span className="w-[14px] mr-2" />
-                  Unit Test Do/Undo Delete Bookmarks
-                </DropdownMenu.Item>
-                <DropdownMenu.Item onSelect={async () => {
-                  const { runCloseTabTests } = await import('./tests/closeTabActionTest');
-                  await runCloseTabTests(showToast);
-                }}>
-                  <span className="w-[14px] mr-2" />
-                  Unit Test Do/Undo Close Tabs
-                </DropdownMenu.Item>
-                <DropdownMenu.Item onSelect={async () => {
-                  const { runDeletePinnedSiteTests } = await import('./tests/deletePinnedSiteActionTest');
-                  await runDeletePinnedSiteTests(showToast);
-                }}>
-                  <span className="w-[14px] mr-2" />
-                  Unit Test Do/Undo Delete Pinned Sites
-                </DropdownMenu.Item>
-                <DropdownMenu.Item onSelect={async () => {
-                  const { runDeleteSpaceTests } = await import('./tests/deleteSpaceActionTest');
-                  await runDeleteSpaceTests(showToast);
-                }}>
-                  <span className="w-[14px] mr-2" />
-                  Unit Test Do/Undo Delete Space
-                </DropdownMenu.Item>
-                {/*} add new unit tests here */}
                 <DropdownMenu.Item onSelect={() => setShowTestRunner(true)}>
                   <span className="w-[14px] mr-2" />
                   Test Runner…

@@ -1162,6 +1162,9 @@ export const P8_PINS_SURVIVE_WORKER_RESTART: TestCase = {
         // DevTools on an extension worker has no Stop button, and while it
         // is attached it keeps the worker alive, so idling out never happens.
         `In the window that just opened, find the entry whose Script is **chrome-extension://${chrome.runtime.id}/background.js** and click its **Stop** button.`,
+        // Another copy of this sidebar in the same Chrome has an entry of its
+        // own, and stopping that one leaves this extension's worker running
+        `Match the extension id, not the name: search the page for **${chrome.runtime.id}**. Another copy of this sidebar (an older unpacked build or the store version) has an entry of its own, and stopping that one does nothing here.`,
         'If that entry already shows **Running Status: STOPPED** (only a **Start** button), the worker has idled out and this step is done. Close any DevTools window open on the worker first - it keeps the worker running.',
         'Do NOT click **Unregister** - it removes the worker\'s registration, which a stop does not. Do NOT reload the extension from chrome://extensions either - that reloads the whole extension, which repopulates everything anyway and makes this case prove nothing.',
         'Come back to this window by clicking inside the sidebar, and click Resume below.',

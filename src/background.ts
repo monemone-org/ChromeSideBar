@@ -488,6 +488,10 @@ registerManager(pinnedSitesManager);
 registerManager(tabAssociationManager);
 registerManager(spaceTabManager);
 
+// Picked once per service worker start, for the getWorkerStartId test hook.
+// Module scope, so it only changes when the worker really starts again.
+const WORKER_START_ID = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
 // Answers one DEV-only test hook message from the in-panel test runner - see
 // managers/shared/backgroundTestHooksApi.ts.
 async function handleBackgroundTestHook(request: BackgroundTestHookRequest): Promise<BackgroundTestHookResponse>
@@ -531,6 +535,9 @@ async function handleBackgroundTestHook(request: BackgroundTestHookRequest): Pro
 
       case 'hasShortcutListener':
         return { ok: true, value: chrome.commands.onCommand.hasListeners() };
+
+      case 'getWorkerStartId':
+        return { ok: true, value: WORKER_START_ID };
 
       case 'reset':
         backgroundTestHooks.reset();

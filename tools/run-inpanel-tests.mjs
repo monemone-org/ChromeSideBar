@@ -1393,6 +1393,18 @@ const HelperScripts = {
     return true;
   },
 
+  // The id background picks each time its service worker starts (the DEV
+  // getWorkerStartId test hook). Asking wakes a stopped worker. null when
+  // nothing answers, e.g. a release build.
+  workerStartId: async function workerStartId()
+  {
+    const reply = await chrome.runtime.sendMessage({
+      action: 'background-test-hook',
+      request: { op: 'getWorkerStartId' },
+    }).catch(() => undefined);
+    return reply && reply.ok ? reply.value : null;
+  },
+
   removeCaseResults: async function removeCaseResults(key, caseIds)
   {
     const stored = (await chrome.storage.local.get([key]))[key] ?? {};
@@ -1492,11 +1504,14 @@ const PanelScripts = {
   {
     const buttons = [...document.querySelectorAll('button')];
     const text = (element) => (element?.innerText ?? '').trim();
+    // A button's visible text, or its tooltip when it has none: the Run
+    // button is icon only, with "Run Tests (N)" / "Running tests…" as its title
+    const buttonLabel = (button) => text(button) || (button.getAttribute('title') ?? '').trim();
     const page = location.pathname.replace(/^\//, '');
     const runnerOpen = [...document.querySelectorAll('h3')].some(h => text(h) === 'Test Runner (dev)');
 
-    const runButton = buttons.find(b => /^Run Tests \(\d+\)$/.test(text(b)));
-    const busyButton = buttons.find(b => text(b).startsWith('Running tests'));
+    const runButton = buttons.find(b => /^Run Tests \(\d+\)$/.test(buttonLabel(b)));
+    const busyButton = buttons.find(b => buttonLabel(b).startsWith('Running tests'));
 
     let banner = null;
     const discard = buttons.find(b => text(b) === 'Discard');
@@ -1528,8 +1543,8 @@ const PanelScripts = {
       appReady: !!document.querySelector('button[title="Menu"]'),
       runnerOpen,
       busy: !!busyButton,
-      busyLabel: busyButton ? text(busyButton) : null,
-      runButton: runButton ? { label: text(runButton), disabled: runButton.disabled } : null,
+      busyLabel: busyButton ? buttonLabel(busyButton) : null,
+      runButton: runButton ? { label: buttonLabel(runButton), disabled: runButton.disabled } : null,
       banner,
       popup: popup ? text(popup) : null,
       panelError: text(document.querySelector('.bg-red-100')) || null,
@@ -1561,14 +1576,16 @@ const PanelScripts = {
   {
     const scope = within === 'popup' ? document.querySelector('[role=alertdialog]') : document;
     if (!scope) return null;
+    // Visible text, or the tooltip of an icon-only button (the Run button)
+    const labelOf = (b) => b.innerText.trim() || (b.getAttribute('title') ?? '').trim();
     const button = [...scope.querySelectorAll('button')].find(b =>
     {
-      const label = b.innerText.trim();
+      const label = labelOf(b);
       return !b.disabled && (exact !== undefined ? label === exact : label.startsWith(prefix));
     });
     if (!button) return null;
     button.click();
-    return button.innerText.trim();
+    return labelOf(button);
   },
 
   // Reloads the sidebar document: ends whatever the old document was running.
@@ -2293,38 +2310,51 @@ class TestRunDriver
 
   // -- external actions ----------------------------------------------------
 
+  /**
+   * Stops the extension's service worker, then checks that it really started
+   * again, by its start id (the DEV getWorkerStartId test hook).
+   *
+   * Target.closeTarget is not used: it closes the worker's DevTools target,
+   * but the worker kept running (E.6 saw the same start id before and after).
+   * ServiceWorker.stopAllWorkers is what the Stop button on
+   * chrome://serviceworker-internals does. It is sent through the helper
+   * tab, an extension page, and stops every service worker of the test
+   * profile, which only holds this extension and Chrome's built-in ones.
+   */
   async stopServiceWorker()
   {
+    const helper = await this.ensureHelper();
+
+    // Reading the id wakes the worker if it had idled out, so there is always
+    // a running worker to stop and an id to compare with
+    const before = await helper.call(HelperScripts.workerStartId);
+    if (before === null)
+    {
+      throw new Error('the service worker did not answer the getWorkerStartId test hook - is this a debug build?');
+    }
+
     const prefix = `chrome-extension://${this.extensionId}/`;
     const running = (await this.browser.targets(10000)).filter(t => t.type === 'service_worker' && t.url.startsWith(prefix));
-    if (running.length === 0)
-    {
-      log('  the service worker is already stopped');
-      return;
-    }
 
-    // Close each of this extension's worker targets (normally just one); one
-    // that idled out between the listing and the close is already stopped
-    for (const worker of running)
-    {
-      try
-      {
-        await this.browser.send('Target.closeTarget', { targetId: worker.targetId }, undefined, 10000);
-      }
-      catch (error)
-      {
-        log(`  closing worker ${worker.targetId} failed (${errorText(error)}) - it probably stopped by itself`);
-      }
-    }
+    const sessionId = await this.pool.sessionFor(helper.targetId);
+    await this.browser.send('ServiceWorker.stopAllWorkers', {}, sessionId, 10000);
 
-    // Wait for those exact targets to go: a fresh worker may legitimately start meanwhile
+    // Wait for the old worker targets to go: a fresh worker may legitimately start meanwhile
     const oldIds = new Set(running.map(worker => worker.targetId));
     await waitFor('the stopped service worker to disappear', async () =>
       !(await this.browser.targets(Deadline.capCall(10000))).some(t => oldIds.has(t.targetId)), {
       timeoutMs: 10000,
-      hint: 'Target.closeTarget did not remove the service worker target.',
+      hint: 'ServiceWorker.stopAllWorkers did not remove the service worker target.',
     });
-    log('  service worker stopped');
+
+    // The next call starts a new worker, which must have picked a new id
+    const after = await helper.call(HelperScripts.workerStartId);
+    if (after === before)
+    {
+      throw new Error(`the service worker was not restarted: its start id is still ${after}. `
+        + 'Is a DevTools window open on it? That keeps it running.');
+    }
+    log(`  service worker restarted (start id ${before} -> ${after})`);
   }
 
   /** Reloads the extension, then brings back the helper, the panel and the Test Runner. */

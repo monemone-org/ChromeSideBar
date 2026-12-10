@@ -1,10 +1,11 @@
 // Unit tests for DeletePinnedSiteAction
-// Run via the "Unit Test Do/Undo Delete Pinned Sites" menu item (dev mode only)
+// Run from the Test Runner as section Y (dev mode only)
 
 import { DeletePinnedSiteAction } from '../actions/deletePinnedSiteAction';
 import { PinnedSite } from '../managers/shared/pinnedSitesApi';
 import { pinnedSitesManagerProxy } from '../managers/proxies/pinnedSitesManagerProxy';
-import { TestResult } from './testUtils';
+import { TestCase as RunnerTestCase } from './inpanel/types';
+import { unitTestCase, withoutCasePrefix } from './testUtils';
 
 // --- Types ---
 
@@ -252,207 +253,140 @@ const TEST_CASES: TestCase[] = [
 
 // --- Test Runner ---
 
-export async function runDeletePinnedSiteTests(
-  onShowToast: (message: string) => void
-): Promise<void>
+/**
+ * Runs one case: replace the pin list with the test pins, delete the selected
+ * ones, undo. Throws on the first mismatch.
+ *
+ * The cases compare the whole pin list, so they replace it with only the test
+ * pins. The tester's real pins are saved first and put back in the finally
+ * block, so a failed case can't leave them deleted.
+ */
+async function runDeletePinnedSiteCase(testCase: TestCase, windowId: number): Promise<void>
 {
-  console.log('=== DeletePinnedSiteAction Tests ===');
+  console.log(`\n--- ${testCase.name} ---`);
 
-  const windowId = await new Promise<number>((resolve) =>
+  const savedPins = await pinnedSitesManagerProxy.getPinnedSites();
+
+  // Track tabs created for this test
+  const testTabIds: number[] = [];
+  const pinToTabId = new Map<string, number>();
+
+  try
   {
-    chrome.windows.getCurrent((win) => resolve(win.id!));
-  });
+    // Setup: write test pins to storage
+    const testPins: PinnedSite[] = testCase.pins.map(p => ({
+      id: p.id,
+      url: p.url,
+      title: p.title,
+      favicon: p.favicon,
+      customIconName: p.customIconName,
+      iconColor: p.iconColor,
+    }));
+    await pinnedSitesManagerProxy.replaceAll(testPins);
+    await settle();
 
-  const results: TestResult[] = [];
-
-  for (const testCase of TEST_CASES)
-  {
-    console.log(`\n--- ${testCase.name} ---`);
-
-    // Track tabs created for this test
-    const testTabIds: number[] = [];
-    const pinToTabId = new Map<string, number>();
-
-    try
+    // Create tabs for pins that need them
+    for (const pin of testCase.pins)
     {
-      // Setup: write test pins to storage
-      const testPins: PinnedSite[] = testCase.pins.map(p => ({
-        id: p.id,
-        url: p.url,
-        title: p.title,
-        favicon: p.favicon,
-        customIconName: p.customIconName,
-        iconColor: p.iconColor,
-      }));
-      await pinnedSitesManagerProxy.replaceAll(testPins);
-      await settle();
-
-      // Create tabs for pins that need them
-      for (const pin of testCase.pins)
+      if (pin.withTab)
       {
-        if (pin.withTab)
+        const tab = await chrome.tabs.create({
+          url: pin.url,
+          active: false,
+          windowId,
+        });
+        if (tab.id)
         {
-          const tab = await chrome.tabs.create({
-            url: pin.url,
-            active: false,
-            windowId,
-          });
-          if (tab.id)
-          {
-            testTabIds.push(tab.id);
-            pinToTabId.set(pin.id, tab.id);
-          }
+          testTabIds.push(tab.id);
+          pinToTabId.set(pin.id, tab.id);
         }
       }
-      if (testTabIds.length > 0) await settle();
-
-      // Verify setup
-      const setupPins = await readPinsFromStorage();
-      const setupShapes = pinsToShapes(setupPins);
-      const originalShapes = testCase.pins.map((p, i) => testPinToShape(p, i));
-      console.log(`  Setup:\n${formatShapes(setupShapes)}`);
-
-      const setupCheck = shapesEqual(originalShapes, setupShapes);
-      if (!setupCheck.equal)
-      {
-        console.error(`  FAIL Setup: ${setupCheck.diff}`);
-        results.push({ name: testCase.name, passed: false, error: `Setup: ${setupCheck.diff}` });
-        continue;
-      }
-
-      // Collect selected pin IDs
-      const selectedIds = testCase.pins
-        .filter(p => p.selected)
-        .map(p => p.id);
-
-      // Create action
-      const action = new DeletePinnedSiteAction(
-        selectedIds,
-        () => [...testPins],
-        (pinnedId) => pinToTabId.get(pinnedId)
-      );
-
-      // --- do() ---
-      await action.do();
-      await settle();
-
-      const afterDoPins = await readPinsFromStorage();
-      const afterDoShapes = pinsToShapes(afterDoPins);
-      console.log(`  After do():\n${formatShapes(afterDoShapes)}`);
-      console.log(`  Description: "${action.description}"`);
-
-      const doCheck = shapesEqual(testCase.expectedAfterDo, afterDoShapes);
-      if (!doCheck.equal)
-      {
-        console.error(`  FAIL After do(): ${doCheck.diff}`);
-        results.push({ name: testCase.name, passed: false, error: `After do(): ${doCheck.diff}` });
-        continue;
-      }
-
-      // --- undo() ---
-      await action.undo();
-      await settle();
-
-      const afterUndoPins = await readPinsFromStorage();
-      const afterUndoShapes = pinsToShapes(afterUndoPins);
-      console.log(`  After undo():\n${formatShapes(afterUndoShapes)}`);
-
-      const undoCheck = shapesEqual(originalShapes, afterUndoShapes);
-      if (!undoCheck.equal)
-      {
-        console.error(`  FAIL After undo(): ${undoCheck.diff}`);
-        results.push({ name: testCase.name, passed: false, error: `After undo(): ${undoCheck.diff}` });
-        continue;
-      }
-
-      // Verify custom icon preservation
-      const customIconPin = testCase.pins.find(p => p.selected && p.customIconName);
-      if (customIconPin)
-      {
-        const restoredPin = afterUndoPins.find(p => p.id === customIconPin.id);
-        if (!restoredPin || restoredPin.customIconName !== customIconPin.customIconName
-          || restoredPin.iconColor !== customIconPin.iconColor)
-        {
-          const error = `Custom icon not preserved: expected ${customIconPin.customIconName}/${customIconPin.iconColor}, `
-            + `got ${restoredPin?.customIconName}/${restoredPin?.iconColor}`;
-          console.error(`  FAIL ${error}`);
-          results.push({ name: testCase.name, passed: false, error });
-          continue;
-        }
-      }
-
-      // Verify tabs were closed on do() for withTab pins
-      for (const pin of testCase.pins)
-      {
-        if (pin.selected && pin.withTab)
-        {
-          const tabId = pinToTabId.get(pin.id);
-          if (tabId !== undefined)
-          {
-            try
-            {
-              await chrome.tabs.get(tabId);
-              // Tab still exists — fail
-              const error = `Tab for "${pin.title}" (tabId=${tabId}) should have been closed`;
-              console.error(`  FAIL ${error}`);
-              results.push({ name: testCase.name, passed: false, error });
-              continue;
-            }
-            catch
-            {
-              // Tab was closed — expected
-            }
-          }
-        }
-      }
-
-      console.log('  PASS');
-      results.push({ name: testCase.name, passed: true });
     }
-    catch (err)
+    if (testTabIds.length > 0) await settle();
+
+    // Verify setup
+    const setupPins = await readPinsFromStorage();
+    const setupShapes = pinsToShapes(setupPins);
+    const originalShapes = testCase.pins.map((p, i) => testPinToShape(p, i));
+    console.log(`  Setup:\n${formatShapes(setupShapes)}`);
+
+    const setupCheck = shapesEqual(originalShapes, setupShapes);
+    if (!setupCheck.equal) throw new Error(`Setup: ${setupCheck.diff}`);
+
+    // Collect selected pin IDs
+    const selectedIds = testCase.pins
+      .filter(p => p.selected)
+      .map(p => p.id);
+
+    // Create action
+    const action = new DeletePinnedSiteAction(
+      selectedIds,
+      () => [...testPins],
+      (pinnedId) => pinToTabId.get(pinnedId)
+    );
+
+    // --- do() ---
+    await action.do();
+    await settle();
+
+    const afterDoPins = await readPinsFromStorage();
+    const afterDoShapes = pinsToShapes(afterDoPins);
+    console.log(`  After do():\n${formatShapes(afterDoShapes)}`);
+    console.log(`  Description: "${action.description}"`);
+
+    const doCheck = shapesEqual(testCase.expectedAfterDo, afterDoShapes);
+    if (!doCheck.equal) throw new Error(`After do(): ${doCheck.diff}`);
+
+    // --- undo() ---
+    await action.undo();
+    await settle();
+
+    const afterUndoPins = await readPinsFromStorage();
+    const afterUndoShapes = pinsToShapes(afterUndoPins);
+    console.log(`  After undo():\n${formatShapes(afterUndoShapes)}`);
+
+    const undoCheck = shapesEqual(originalShapes, afterUndoShapes);
+    if (!undoCheck.equal) throw new Error(`After undo(): ${undoCheck.diff}`);
+
+    // Verify custom icon preservation
+    const customIconPin = testCase.pins.find(p => p.selected && p.customIconName);
+    if (customIconPin)
     {
-      const error = `Exception: ${err instanceof Error ? err.message : String(err)}`;
-      console.error(`  FAIL ${error}`);
-      results.push({ name: testCase.name, passed: false, error });
-    }
-    finally
-    {
-      // Cleanup: close test tabs
-      for (const tabId of testTabIds)
+      const restoredPin = afterUndoPins.find(p => p.id === customIconPin.id);
+      if (!restoredPin || restoredPin.customIconName !== customIconPin.customIconName
+        || restoredPin.iconColor !== customIconPin.iconColor)
       {
-        try { await chrome.tabs.remove(tabId); }
-        catch { /* ignore */ }
+        throw new Error(`Custom icon not preserved: expected ${customIconPin.customIconName}/${customIconPin.iconColor}, `
+          + `got ${restoredPin?.customIconName}/${restoredPin?.iconColor}`);
       }
-      // Cleanup: clear test pins from storage
-      await pinnedSitesManagerProxy.replaceAll([]);
-      await settle();
+    }
+
+    // Verify tabs were closed on do() for withTab pins
+    for (const pin of testCase.pins)
+    {
+      if (!pin.selected || !pin.withTab) continue;
+
+      const tabId = pinToTabId.get(pin.id);
+      if (tabId === undefined) continue;
+
+      const stillOpen = await chrome.tabs.get(tabId).then(() => true, () => false);
+      if (stillOpen) throw new Error(`Tab for "${pin.title}" (tabId=${tabId}) should have been closed`);
     }
   }
-
-  // Report results
-  const passed = results.filter(r => r.passed).length;
-  const failed = results.filter(r => !r.passed).length;
-
-  console.log('\n--- Results ---');
-  for (const r of results)
+  finally
   {
-    if (r.passed)
+    // Cleanup: close test tabs
+    for (const tabId of testTabIds)
     {
-      console.log(`\u2713 ${r.name}`);
+      try { await chrome.tabs.remove(tabId); }
+      catch { /* ignore */ }
     }
-    else
-    {
-      console.error(`\u2717 ${r.name}: ${r.error}`);
-    }
-  }
-  console.log(`${passed}/${results.length} passed`);
-
-  if (failed === 0)
-  {
-    onShowToast(`All ${passed} tests passed`);
-  }
-  else
-  {
-    onShowToast(`${failed}/${results.length} tests failed \u2014 see console`);
+    // Cleanup: put the tester's own pins back
+    await pinnedSitesManagerProxy.replaceAll(savedPins);
+    await settle();
   }
 }
+
+// Section Y: one runner case per test case
+export const SECTION_Y_CASES: RunnerTestCase[] = TEST_CASES.map((testCase, i) =>
+  unitTestCase(`Y.${i + 1}`, withoutCasePrefix(testCase.name), (windowId) => runDeletePinnedSiteCase(testCase, windowId)));

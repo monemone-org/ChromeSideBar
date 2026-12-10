@@ -8,6 +8,9 @@ import { TabHistoryManager } from '../../../managers/impl/tabHistoryManager';
 import { TabSpaceRegistry } from '../../../managers/impl/tabSpaceRegistry';
 import { WindowActiveSpaces } from '../../../managers/impl/windowActiveSpaces';
 import { SidebarSessionKeys } from '../../../utils/sidebarSessionKeys';
+import { SpaceLocalKeys } from '../../../utils/spaceLocalKeys';
+import { spaceManagerProxy } from '../../../managers/proxies/spaceManagerProxy';
+import { getWorkerStartId } from '../backgroundHooks';
 import { resolveSpace, resolveTabId, waitFor } from '../stepHelpers';
 import { createTestBookmark, createTestPinnedSite, createTestSpace, TEST_SPACE_VIDEO_NAME, TEST_SPACE_WORK_NAME, testUrl } from '../fixtures';
 import { actionStep, activateTabNative, assertStep, closeTesterWindow, navigateTabHistory, openAudioTab, openBookmarkTab, openPageForTester, openPinnedTab, openRegularTab, pause, playTestAudio, stopTestAudio, switchSpaceVerified } from '../actions';
@@ -192,6 +195,9 @@ export const E3_SERVICE_WORKER_RESTART: TestCase = {
         // DevTools on an extension worker has no Stop button, and while it
         // is attached it keeps the worker alive, so idling out never happens.
         `In the window that just opened, find the entry whose Script is **chrome-extension://${chrome.runtime.id}/background.js** and click its **Stop** button.`,
+        // Another copy of this sidebar in the same Chrome has an entry of its
+        // own, and stopping that one leaves this extension's worker running
+        `Match the extension id, not the name: search the page for **${chrome.runtime.id}**. Another copy of this sidebar (an older unpacked build or the store version) has an entry of its own, and stopping that one does nothing here.`,
         'If that entry already shows **Running Status: STOPPED** (only a **Start** button), the worker has idled out and this step is done. Close any DevTools window open on the worker first - it keeps the worker running.',
         'Do NOT click **Unregister** - it removes the worker\'s registration, which a stop does not. Do NOT reload the extension from chrome://extensions either - that is a fresh extension load and clears chrome.storage.session, which is exactly what this case needs kept.',
         'Come back to this window by clicking inside the sidebar, not a tab, and click Resume below.',
@@ -441,9 +447,181 @@ export const E5_CLOSED_WINDOW_SIDEBAR_KEYS: TestCase = {
   ],
 };
 
+// =============================================================================
+// E.6 - background startup removes preferences of spaces that no longer exist
+// =============================================================================
+
+// A space id no space has: stands in for a space deleted before
+// DeleteSpaceAction removed its preferences
+const E6_DELETED_SPACE_ID = 'e6-deleted-space';
+
+// The made-up folder id seeded for a space, so each space's values differ
+const e6FolderId = (spaceId: string) => `folder_${spaceId}`;
+
+// useChromeLocalStorage stores the record as a JSON string
+async function readLastFolderRecord(): Promise<Record<string, string>>
+{
+  const key = SpaceLocalKeys.LAST_SELECTED_BOOKMARK_FOLDER_PER_SPACE;
+  const raw = (await chrome.storage.local.get(key))[key];
+  if (raw === undefined) return {};
+  return typeof raw === 'string' ? JSON.parse(raw) : raw;
+}
+
+async function writeLastFolderRecord(record: Record<string, string>): Promise<void>
+{
+  await chrome.storage.local.set({ [SpaceLocalKeys.LAST_SELECTED_BOOKMARK_FOLDER_PER_SPACE]: JSON.stringify(record) });
+}
+
+/** Which of a space's two preferences are in local storage: 'expanded', 'folder', both or neither. */
+async function storedPreferences(spaceId: string): Promise<string[]>
+{
+  const expandedKey = SpaceLocalKeys.bookmarkExpandedState(spaceId);
+  const expanded = (await chrome.storage.local.get(expandedKey))[expandedKey];
+  const record = await readLastFolderRecord();
+
+  const found: string[] = [];
+  if (expanded !== undefined) found.push('expanded');
+  if (record[spaceId] !== undefined) found.push('folder');
+  return found;
+}
+
+/** Removes both preferences of these spaces, leaving the tester's own entries. */
+async function removePreferences(spaceIds: string[]): Promise<void>
+{
+  await chrome.storage.local.remove(spaceIds.map(id => SpaceLocalKeys.bookmarkExpandedState(id)));
+
+  const record = await readLastFolderRecord();
+  for (const spaceId of spaceIds) delete record[spaceId];
+  await writeLastFolderRecord(record);
+}
+
+// E.6 - SpaceManager.load() removes the preferences (expanded bookmark
+// folders, last used "Add to Bookmark" folder) of every space that is no
+// longer in the space list. Deletes from before DeleteSpaceAction cleaned up
+// after itself left these behind in local storage, which a restart doesn't
+// clear. See Issue #3 in
+// docs/test-reports/2026-12-09/code-audit-memory-resources-report-2026-12-09.md.
+//
+// load() only runs when the service worker starts, so the case stops it, the
+// same way as E.3. Deleting and undoing a space is covered by Test Runner
+// section Z.
+export const E6_STARTUP_PRUNES_DELETED_SPACE_PREFERENCES: TestCase = {
+  id: 'E.6',
+  title: 'Background startup removes preferences of deleted spaces (needs the driver or a person)',
+  setup: async (getCtx) =>
+  {
+    await createTestSpace(getCtx, { ref: 'spaceA', name: TEST_SPACE_WORK_NAME });
+  },
+  steps: [
+    actionStep('Write preferences for the test space and for a space that no longer exists', async (ctx) =>
+    {
+      const spaceIds = [resolveSpace(ctx, 'spaceA').id, E6_DELETED_SPACE_ID];
+      const record = await readLastFolderRecord();
+      const writes: Record<string, unknown> = {};
+
+      // One expanded folder and one remembered folder per space
+      for (const spaceId of spaceIds)
+      {
+        writes[SpaceLocalKeys.bookmarkExpandedState(spaceId)] = { [e6FolderId(spaceId)]: true };
+        record[spaceId] = e6FolderId(spaceId);
+      }
+
+      await chrome.storage.local.set(writes);
+      await writeLastFolderRecord(record);
+    }),
+
+    // Precondition: without both sets stored, a pass below would prove nothing
+    assertStep('Both spaces have their preferences stored', async (ctx) =>
+    {
+      for (const spaceId of [resolveSpace(ctx, 'spaceA').id, E6_DELETED_SPACE_ID])
+      {
+        const found = await storedPreferences(spaceId);
+        if (found.length !== 2) throw new Error(`space ${spaceId} has only [${found.join(', ')}] stored after writing both preferences`);
+      }
+    }),
+
+    // Read before the stop, so the step after it can tell whether the worker
+    // really started again
+    actionStep('Record the service worker\'s start id', async (ctx) =>
+    {
+      ctx.refs.set('workerStartIdBefore', await getWorkerStartId());
+    }),
+
+    // Its own window, so the sidebar in this window is left alone
+    openPageForTester({ url: 'chrome://serviceworker-internals', ref: 'workerWindow', inNewWindow: true }),
+    pause(
+      'Manual step: stop the service worker (do NOT reload the extension)',
+      [
+        // Stopped from chrome://serviceworker-internals rather than DevTools:
+        // DevTools on an extension worker has no Stop button, and while it
+        // is attached it keeps the worker alive, so idling out never happens.
+        `In the window that just opened, find the entry whose Script is **chrome-extension://${chrome.runtime.id}/background.js** and click its **Stop** button.`,
+        // Another copy of this sidebar in the same Chrome has an entry of its
+        // own, and stopping that one leaves this extension's worker running
+        `Match the extension id, not the name: search the page for **${chrome.runtime.id}**. Another copy of this sidebar (an older unpacked build or the store version) has an entry of its own, and stopping that one does nothing here.`,
+        'If that entry already shows **Running Status: STOPPED** (only a **Start** button), the worker has idled out and this step is done. Close any DevTools window open on the worker first - it keeps the worker running.',
+        'Do NOT click **Unregister** - it removes the worker\'s registration, which a stop does not. Do NOT reload the extension from chrome://extensions either.',
+        'Come back to this window by clicking inside the sidebar, and click Resume below.',
+      ],
+      { external: 'stop-service-worker' }
+    ),
+
+    // Without a real restart load() never ran again, and the check below would
+    // fail for a reason that has nothing to do with the prune. An action
+    // step, so a failure here ends the case instead of running that check.
+    actionStep('The service worker started again', async (ctx) =>
+    {
+      const before = ctx.refs.get('workerStartIdBefore');
+      const after = await getWorkerStartId();
+      if (after === before)
+      {
+        throw new Error(`the service worker was not restarted: its start id is still ${after}. `
+          + 'The stop at the pause did not stop it, or something (an open DevTools window on the worker) kept it running');
+      }
+    }),
+
+    assertStep('After the restart, the deleted space\'s preferences are gone and the test space\'s remain', async (ctx) =>
+    {
+      const spaceId = resolveSpace(ctx, 'spaceA').id;
+      try
+      {
+        // Background answers only after load() has finished, so the prune has
+        // run once this returns (the start id check above already woke it)
+        await spaceManagerProxy.getSpaces();
+
+        let left: string[] = [];
+        await waitFor(
+          async () =>
+          {
+            left = await storedPreferences(E6_DELETED_SPACE_ID);
+            return left.length === 0;
+          },
+          WINDOW_CLEANUP_TIMEOUT_MS,
+          () => `the deleted space still has [${left.join(', ')}] stored after the restart. `
+            + 'The worker did restart (step above), so SpaceManager.load() did not prune it. '
+            + 'If the build has the prune, the extension may not have been reloaded since that build'
+        );
+
+        const kept = await storedPreferences(spaceId);
+        if (kept.length !== 2)
+        {
+          throw new Error(`the startup prune also removed preferences of a space that exists: ${spaceId} has only [${kept.join(', ')}]`);
+        }
+      }
+      finally
+      {
+        await removePreferences([spaceId, E6_DELETED_SPACE_ID]);
+      }
+    }),
+
+    closeTesterWindow('workerWindow'),
+  ],
+};
+
 export const SECTION_E_CASES: TestCase[] = [
   E1_RELOAD_EXTENSION,
   E3_SERVICE_WORKER_RESTART,
   E4_CLOSED_WINDOW_SESSION_CLEANUP,
   E5_CLOSED_WINDOW_SIDEBAR_KEYS,
+  E6_STARTUP_PRUNES_DELETED_SPACE_PREFERENCES,
 ];

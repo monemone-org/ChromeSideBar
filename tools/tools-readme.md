@@ -31,7 +31,7 @@ The driver looks for the extension in the `dist` folder of the checkout that you
 
 ## run-inpanel-tests.mjs
 
-This script, the driver, runs the in-panel test suite (`src/tests/inpanel/`) in the test Chrome with nobody at the keyboard. It also does the pause steps that only a program outside the extension can do. It stops the service worker for E.3 and P.8, and it reloads the extension for E.1. For P.6, it clears the browsing history of Chrome, but only when Chrome uses a profile that is inside `tools/tmp/` and is not signed in to any account. The section "P.6 and the profile guard" below gives the details. The driver uses only the built-in `fetch` and `WebSocket` of Node, through `cdp-client.mjs`. It needs Node 22 or later and no npm package.
+This script, the driver, runs the in-panel test suite (`src/tests/inpanel/`) in the test Chrome with nobody at the keyboard. It also does the pause steps that only a program outside the extension can do. It stops the service worker for E.3, E.6 and P.8, and it reloads the extension for E.1. To stop the worker, it sends `ServiceWorker.stopAllWorkers` through its helper tab, the same command as the Stop button on `chrome://serviceworker-internals`. It then checks the worker's start id (the DEV `getWorkerStartId` test hook) and fails the step when the worker did not really restart. For P.6, it clears the browsing history of Chrome, but only when Chrome uses a profile that is inside `tools/tmp/` and is not signed in to any account. The section "P.6 and the profile guard" below gives the details. The driver uses only the built-in `fetch` and `WebSocket` of Node, through `cdp-client.mjs`. It needs Node 22 or later and no npm package.
 
 To run the driver:
 

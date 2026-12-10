@@ -318,8 +318,12 @@ function renderPausedLine(line: string, key: number): JSX.Element
 
 // Fixed section letters shown as select-all checkboxes, not derived from
 // ALL_CASES - keeps the checkbox order stable (A before B before C...)
-// regardless of case registration order.
-const ALL_SECTIONS = ['A', 'B', 'C', 'D', 'E', 'F', 'P', 'T', 'U'];
+// regardless of case registration order. One row each: the workflow
+// sections, then the unit tests that used to run from the DEV menu.
+const SECTION_ROWS = [
+  ['A', 'B', 'C', 'D', 'E', 'F', 'P', 'T', 'U'],
+  ['V', 'W', 'X', 'Y', 'Z'],
+];
 
 // chrome.storage.local key for the ids of cases the tester has unchecked.
 /**
@@ -1252,17 +1256,22 @@ export const TestRunnerPanel = ({
       */}
       <div className="flex-shrink-0 p-3 border-b border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-gray-100">
         <div className="flex justify-between items-center gap-2">
-          {/* Select-all toggles for a section's cases - they don't hide anything, the list below always shows every case. Each letter jumps to its section. Wraps on a narrow panel so the play button stays on this row. */}
-          <div className="flex flex-wrap items-center gap-2 min-w-0">
-            {ALL_SECTIONS.map(section => (
-              <SectionCheckbox
-                key={section}
-                section={section}
-                state={selection.sectionState(section, ALL_CASES)}
-                onToggle={() => updateSelection(selection.withSectionToggled(section, ALL_CASES))}
-                onJump={() => scrollToSection(section)}
-                disabled={isBusy}
-              />
+          {/* Select-all toggles for a section's cases - they don't hide anything, the list below always shows every case. Each letter jumps to its section. One line per row of sections; a row still wraps on a narrow panel so the play button stays beside them. */}
+          <div className="flex flex-col gap-1 min-w-0">
+            {/* One line for each row of sections */}
+            {SECTION_ROWS.map((row, rowIndex) => (
+              <div key={rowIndex} className="flex flex-wrap items-center gap-2">
+                {row.map(section => (
+                  <SectionCheckbox
+                    key={section}
+                    section={section}
+                    state={selection.sectionState(section, ALL_CASES)}
+                    onToggle={() => updateSelection(selection.withSectionToggled(section, ALL_CASES))}
+                    onJump={() => scrollToSection(section)}
+                    disabled={isBusy}
+                  />
+                ))}
+              </div>
             ))}
           </div>
           {/* Runs the checked cases. Icon only to keep the bar to one row; the count and running case are in the tooltip, and the title bar shows progress. */}
@@ -1278,12 +1287,22 @@ export const TestRunnerPanel = ({
         </div>
       </div>
 
+      {/* Outside the scrolling list, so the error stays in view wherever the list is scrolled to. Closing it only hides it; the next error shows again. */}
+      {panelError && (
+        <div className="flex items-start gap-2 mx-3 mt-3 p-2 rounded bg-red-100 dark:bg-red-900/40 text-sm text-red-800 dark:text-red-200 flex-shrink-0">
+          <span className="flex-1 break-words">{panelError}</span>
+          <button
+            className="p-0.5 rounded hover:bg-red-200 dark:hover:bg-red-800 flex-shrink-0"
+            onClick={() => setPanelError(null)}
+            title="Close"
+            aria-label="Close error"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
       <div className="overflow-y-auto flex-1 p-3 space-y-3 text-sm text-gray-900 dark:text-gray-100">
-        {panelError && (
-          <div className="p-2 rounded bg-red-100 dark:bg-red-900/40 text-red-800 dark:text-red-200">
-            {panelError}
-          </div>
-        )}
 
         {showFailures && failures.length > 0 && (
           <div className="rounded border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-900/20">

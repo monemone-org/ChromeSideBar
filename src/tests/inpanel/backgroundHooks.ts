@@ -11,12 +11,78 @@ import {
 } from '../../managers/shared/backgroundTestHooksApi';
 import { WindowAssociationBackup } from '../../managers/shared/tabAssociationsApi';
 
+// Longer than any hook takes, waitForGate's own timeout aside (added on top).
+// Without a limit, a message background never answers would leave the case
+// (and the panel's Running... state) waiting forever.
+const HOOK_REPLY_TIMEOUT_MS = 5000;
+
+// Hooks that do the same thing when they arrive twice, so a message that got
+// no reply can be sent again. The first message after the worker was stopped
+// from chrome://serviceworker-internals has twice gone unanswered (E.6, then
+// the "reset" of the next run), and a second message is a fresh delivery.
+// failNextCall and broadcast are left out: if the first one did arrive and
+// only its reply was lost, a second would arm two failures or send twice.
+const RETRYABLE_OPS = new Set<BackgroundTestHookRequest['op']>([
+  'armGate',
+  'releaseGate',
+  'reset',
+  'getWorkerStartId',
+  'hasShortcutListener',
+  'readTabAssociationBackup',
+]);
+
+/** One send, failing after `limitMs` without a reply. */
+async function sendHookOnce(request: BackgroundTestHookRequest, limitMs: number): Promise<BackgroundTestHookResponse | undefined>
+{
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) =>
+  {
+    timer = setTimeout(
+      () => reject(new Error(`test hook "${request.op}" got no reply within ${limitMs}ms - background did not answer`)),
+      limitMs
+    );
+  });
+
+  try
+  {
+    return await Promise.race([
+      chrome.runtime.sendMessage({ action: BACKGROUND_TEST_HOOK_ACTION, request }) as Promise<BackgroundTestHookResponse | undefined>,
+      timeout,
+    ]);
+  }
+  finally
+  {
+    clearTimeout(timer);
+  }
+}
+
 async function sendHook(request: BackgroundTestHookRequest): Promise<unknown>
 {
-  const response = await chrome.runtime.sendMessage({
-    action: BACKGROUND_TEST_HOOK_ACTION,
-    request,
-  }) as BackgroundTestHookResponse | undefined;
+  const limitMs = HOOK_REPLY_TIMEOUT_MS + (request.op === 'waitForGate' ? request.timeoutMs : 0);
+
+  let response: BackgroundTestHookResponse | undefined;
+  try
+  {
+    response = await sendHookOnce(request, limitMs);
+  }
+  catch (firstError)
+  {
+    if (!RETRYABLE_OPS.has(request.op)) throw firstError;
+
+    // One more try; the error says it was the second attempt
+    if (import.meta.env.DEV)
+    {
+      console.log(`[TestRunner] test hook "${request.op}" got no reply, sending it again`);
+    }
+    try
+    {
+      response = await sendHookOnce(request, limitMs);
+    }
+    catch (secondError)
+    {
+      throw new Error(`${secondError instanceof Error ? secondError.message : String(secondError)} (sent twice)`);
+    }
+  }
 
   if (!response) throw new Error(`test hook "${request.op}" got no reply - is this a debug build?`);
   if (!response.ok) throw new Error(`test hook "${request.op}" failed: ${response.error}`);
@@ -79,6 +145,15 @@ export async function readTabAssociationBackup(windowId: number): Promise<Window
 export async function hasShortcutListener(): Promise<boolean>
 {
   return await sendHook({ op: 'hasShortcutListener' }) === true;
+}
+
+/**
+ * The id background picked when its service worker last started. Two reads
+ * return the same id unless the worker stopped and started again in between.
+ */
+export async function getWorkerStartId(): Promise<string>
+{
+  return await sendHook({ op: 'getWorkerStartId' }) as string;
 }
 
 /** Release every gate and drop every armed failure, so one case can't leak into the next. */

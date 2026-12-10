@@ -1,14 +1,9 @@
 // Unit tests for searchParser
-// Run via the "Unit Test Search Parser" menu item (dev mode only)
+// Run from the Test Runner as section V (dev mode only)
 
 import { parseSearchQuery, matchesSearch, matchesFilter, ASTNode } from '../utils/searchParser';
-
-interface TestResult
-{
-  name: string;
-  passed: boolean;
-  error?: string;
-}
+import { TestCase } from './inpanel/types';
+import { unitTestCase } from './testUtils';
 
 function assert(condition: boolean, message: string): void
 {
@@ -373,53 +368,6 @@ const tests: Array<{ name: string; fn: () => void }> = [
   },
 ];
 
-// Run all tests and report via console + toast
-export function runSearchParserTests(
-  onShowToast: (message: string) => void
-): void
-{
-  console.log('=== Search Parser Tests ===');
-
-  const results: TestResult[] = [];
-  let passed = 0;
-  let failed = 0;
-
-  for (const test of tests)
-  {
-    try
-    {
-      test.fn();
-      results.push({ name: test.name, passed: true });
-      passed++;
-    }
-    catch (e)
-    {
-      results.push({ name: test.name, passed: false, error: (e as Error).message });
-      failed++;
-    }
-  }
-
-  // Report
-  console.log('--- Results ---');
-  for (const r of results)
-  {
-    if (r.passed)
-    {
-      console.log(`✓ ${r.name}`);
-    }
-    else
-    {
-      console.error(`✗ ${r.name}: ${r.error}`);
-    }
-  }
-  console.log(`${passed}/${results.length} passed`);
-
-  if (failed === 0)
-  {
-    onShowToast(`All ${passed} search parser tests passed`);
-  }
-  else
-  {
-    onShowToast(`${failed}/${results.length} search parser tests failed — see console`);
-  }
-}
+// Section V: one runner case per test
+export const SECTION_V_CASES: TestCase[] = tests.map((test, i) =>
+  unitTestCase(`V.${i + 1}`, test.name, () => test.fn()));

@@ -1,5 +1,9 @@
+// Unit tests for DeleteBookmarkAction
+// Run from the Test Runner as section X (dev mode only)
+
 import { DeleteBookmarkAction } from '../actions/deleteBookmarkAction';
-import { TestResult } from './testUtils';
+import { TestCase as RunnerTestCase } from './inpanel/types';
+import { unitTestCase, withoutCasePrefix } from './testUtils';
 
 // --- Types ---
 
@@ -736,132 +740,84 @@ function generateRandomTestCases(count: number): TestCase[]
 
 // --- Test Runner ---
 
-export async function runDeleteBookmarkTests(
-  onShowToast: (message: string) => void
-): Promise<void>
-{
-  console.log('=== DeleteBookmarkAction Tests ===');
+// How many random trees section X runs, each as its own case
+const RANDOM_CASE_COUNT = 10;
 
-  // Pre-cleanup leftover test folders from previous runs
+/** Runs one case: build the tree, delete the selection, undo. Throws on the first mismatch. */
+async function runDeleteBookmarkCase(testCase: TestCase): Promise<void>
+{
+  console.log(`\n--- ${testCase.name} ---`);
+
+  // Leftover test folders from a run that stopped half way
   await cleanupTestFolders();
 
-  const TestCaseRandom = generateRandomTestCases(10);
-  const allCases = [...TEST_CASES, ...TestCaseRandom];
-  const results: TestResult[] = [];
+  const testRoot = await chrome.bookmarks.create({
+    parentId: '2',
+    title: 'test root',
+  });
 
-  for (const testCase of allCases)
+  try
   {
-    console.log(`\n--- ${testCase.name} ---`);
+    // Setup: create bookmark tree
+    const idMap = await createTree(testRoot.id, testCase.tree);
 
-    const testRoot = await chrome.bookmarks.create({
-      parentId: '2',
-      title: 'test root',
-    });
+    // Verify setup matches expected structure
+    const setupShape = await getSubtreeShape(testRoot.id);
+    const originalShape = testNodesToShape(testCase.tree);
+    const setupResult = shapesEqual(originalShape, setupShape);
+    if (!setupResult.equal) throw new Error(`Setup: ${setupResult.diff}`);
 
-    try
+    await printLiveTree(testRoot.id, '  Setup');
+
+    // Collect selected IDs (use selectionOrder if provided to control ID ordering)
+    const selectedTitles = testCase.selectionOrder ?? collectSelectedTitles(testCase.tree);
+    const selectedIds = selectedTitles.map(t => idMap.get(t)!).filter(Boolean);
+    console.log(`  Selected: [${selectedTitles.join(', ')}]`);
+
+    // Run do()
+    const action = new DeleteBookmarkAction(selectedIds);
+    await action.do();
+
+    await printLiveTree(testRoot.id, '  After do()');
+    console.log(`  Description: "${action.description}"`);
+
+    // Verify description
+    if (action.description !== testCase.expectedDescription)
     {
-      // Setup: create bookmark tree
-      const idMap = await createTree(testRoot.id, testCase.tree);
-
-      // Verify setup matches expected structure
-      const setupShape = await getSubtreeShape(testRoot.id);
-      const originalShape = testNodesToShape(testCase.tree);
-      const setupResult = shapesEqual(originalShape, setupShape);
-      if (!setupResult.equal)
-      {
-        console.error(`  FAIL Setup: ${setupResult.diff}`);
-        results.push({ name: testCase.name, passed: false, error: `Setup: ${setupResult.diff}` });
-        continue;
-      }
-
-      await printLiveTree(testRoot.id, '  Setup');
-
-      // Collect selected IDs (use selectionOrder if provided to control ID ordering)
-      const selectedTitles = testCase.selectionOrder ?? collectSelectedTitles(testCase.tree);
-      const selectedIds = selectedTitles.map(t => idMap.get(t)!).filter(Boolean);
-      console.log(`  Selected: [${selectedTitles.join(', ')}]`);
-
-      // Run do()
-      const action = new DeleteBookmarkAction(selectedIds);
-      await action.do();
-
-      await printLiveTree(testRoot.id, '  After do()');
-      console.log(`  Description: "${action.description}"`);
-
-      // Verify description
-      if (action.description !== testCase.expectedDescription)
-      {
-        const error = `Description: expected "${testCase.expectedDescription}", got "${action.description}"`;
-        console.error(`  FAIL ${error}`);
-        results.push({ name: testCase.name, passed: false, error });
-        continue;
-      }
-
-      // Verify tree after do()
-      const afterDoShape = await getSubtreeShape(testRoot.id);
-      const doResult = shapesEqual(testCase.expectedAfterDo, afterDoShape);
-      if (!doResult.equal)
-      {
-        console.error(`  FAIL After do(): ${doResult.diff}`);
-        results.push({ name: testCase.name, passed: false, error: `After do(): ${doResult.diff}` });
-        continue;
-      }
-
-      // Run undo()
-      await action.undo();
-
-      await printLiveTree(testRoot.id, '  After undo()');
-
-      // Verify tree after undo() matches original
-      const afterUndoShape = await getSubtreeShape(testRoot.id);
-      const undoResult = shapesEqual(originalShape, afterUndoShape);
-      if (!undoResult.equal)
-      {
-        console.error(`  FAIL After undo(): ${undoResult.diff}`);
-        results.push({ name: testCase.name, passed: false, error: `After undo(): ${undoResult.diff}` });
-        continue;
-      }
-
-      console.log('  PASS');
-      results.push({ name: testCase.name, passed: true });
+      throw new Error(`Description: expected "${testCase.expectedDescription}", got "${action.description}"`);
     }
-    catch (err)
-    {
-      const error = `Exception: ${err instanceof Error ? err.message : String(err)}`;
-      console.error(`  FAIL ${error}`);
-      results.push({ name: testCase.name, passed: false, error });
-    }
-    finally
-    {
-      try { await chrome.bookmarks.removeTree(testRoot.id); }
-      catch { /* ignore - test root may already be gone */ }
-    }
+
+    // Verify tree after do()
+    const afterDoShape = await getSubtreeShape(testRoot.id);
+    const doResult = shapesEqual(testCase.expectedAfterDo, afterDoShape);
+    if (!doResult.equal) throw new Error(`After do(): ${doResult.diff}`);
+
+    // Run undo()
+    await action.undo();
+
+    await printLiveTree(testRoot.id, '  After undo()');
+
+    // Verify tree after undo() matches original
+    const afterUndoShape = await getSubtreeShape(testRoot.id);
+    const undoResult = shapesEqual(originalShape, afterUndoShape);
+    if (!undoResult.equal) throw new Error(`After undo(): ${undoResult.diff}`);
   }
-
-  // Report results
-  const passed = results.filter(r => r.passed).length;
-  const failed = results.filter(r => !r.passed).length;
-
-  console.log('--- Results ---');
-  for (const r of results)
+  finally
   {
-    if (r.passed)
-    {
-      console.log(`✓ ${r.name}`);
-    }
-    else
-    {
-      console.error(`✗ ${r.name}: ${r.error}`);
-    }
-  }
-  console.log(`${passed}/${results.length} passed`);
-
-  if (failed === 0)
-  {
-    onShowToast(`All ${passed} tests passed`);
-  }
-  else
-  {
-    onShowToast(`${failed}/${results.length} tests failed — see console`);
+    try { await chrome.bookmarks.removeTree(testRoot.id); }
+    catch { /* ignore - test root may already be gone */ }
   }
 }
+
+// Section X: one runner case per fixed case, then the random ones. A random
+// case builds a new random tree each time it runs.
+export const SECTION_X_CASES: RunnerTestCase[] = [
+  ...TEST_CASES.map((testCase, i) =>
+    unitTestCase(`X.${i + 1}`, withoutCasePrefix(testCase.name), () => runDeleteBookmarkCase(testCase))),
+  ...Array.from({ length: RANDOM_CASE_COUNT }, (_, i) =>
+    unitTestCase(`X.${TEST_CASES.length + i + 1}`, `Random tree ${i + 1}`, () =>
+    {
+      const [randomCase] = generateRandomTestCases(1);
+      return runDeleteBookmarkCase({ ...randomCase, name: `Random tree ${i + 1}` });
+    })),
+];

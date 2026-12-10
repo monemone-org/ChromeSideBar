@@ -65,6 +65,7 @@ import clsx from 'clsx';
 import { GROUP_COLORS } from '../utils/groupColors';
 import { getIcon } from '../utils/spaceIcons';
 import { SidebarSessionKeys } from '../utils/sidebarSessionKeys';
+import { SpaceLocalKeys } from '../utils/spaceLocalKeys';
 
 const getTabGroupExpandedStateKey = (windowId: number) => SidebarSessionKeys.tabGroupExpandedState(windowId);
 
@@ -1049,7 +1050,7 @@ export const TabList = ({ onPin, onPinMultiple, tabGroupDisplayOrder = 'groupsFi
 
   // Persisted per-space last selected bookmark folder (spaceId → folderId)
   const [lastSelectedBookmarkFolderPerSpace, setLastSelectedBookmarkFolderPerSpace] = useChromeLocalStorage<Record<string, string>>(
-    'lastSelectedBookmarkFolderPerSpace',
+    SpaceLocalKeys.LAST_SELECTED_BOOKMARK_FOLDER_PER_SPACE,
     {}
   );
 
