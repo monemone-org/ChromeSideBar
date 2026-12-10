@@ -4,13 +4,16 @@ import { getIconUrl } from './iconify';
 import { isEmoji } from './emoji';
 
 // Get icon element by name - uses Iconify CDN for dynamic icons
-// isActive: when true, icon needs to be white (light) or black (dark) for contrast on badge
+// isActive: when true, icon needs to be white (light) or black (dark) for contrast on badge,
+// and an emoji keeps its colours (inactive emoji are shown in black and white)
 export const getIcon = (iconName: string, size: number = 14, isActive: boolean = false): React.ReactNode =>
 {
-  // Emoji icons render as text
+  // Emoji icons render as text. On an inactive space button they are shown
+  // in black and white, like the Lucide icons beside them, so the active
+  // space's coloured emoji stands out (works in both themes)
   if (isEmoji(iconName))
   {
-    return <span style={{ fontSize: size }} className="leading-none">{iconName}</span>;
+    return <span style={{ fontSize: size }} className={isActive ? "leading-none" : "leading-none grayscale"}>{iconName}</span>;
   }
 
   // Special case: LayoutGrid is used for the "All" space

@@ -26,7 +26,7 @@
 
 - [ ] in debug build, add a "mem usage" tool in extension. which monitor mem usage, local storage usage, session usage of the extension.  also a history of it, record every hr over the past 7 days (84 hours)
 
-- [ ] inactive space bar icon that displays emoji should be in black and white (support light and dark theme)
+- [x] inactive space bar icon that displays emoji should be in black and white (support light and dark theme)
 
 - Review Code:
    - [ ] Check for memory, resource leak, e.g. global collections that keep growing but never gets clean up.
