@@ -102,6 +102,7 @@ The Test Runner has a "Manual" checkbox. When you turn it on, each step that the
 | E.2  | No      |
 | E.3  | Yes, needs the driver or a person |
 | E.4  | Yes     |
+| E.5  | Yes     |
 | F.1  | Yes     |
 | F.2  | Yes     |
 | F.3  | Yes     |
@@ -707,6 +708,17 @@ The case checks session storage right after the close. It doesn't restart the wo
 | ---- | ------ | --------------- |
 | 1    | Open a second window, switch it to a test space, and register its tab to that space | Session storage has an entry for the second window under `bg_windowTabHistory`, `bg_tabSpaces` and `spaceWindowState_<windowId>` |
 | 2    | Close the second window | None of those three entries names the closed window any more |
+
+### E.5 A closed window's sidebar keys are removed from session storage
+
+The sidebar saves a scroll position for each space (`scrollTop_<windowId>_<spaceId>`) and the expanded state of its tab groups (`tabGroupExpandedState_<windowId>`) in session storage, one set per window. The sidebar isn't running when its window closes, so background must remove them. The case is automated in `src/tests/inpanel/cases/sectionE.ts`.
+
+The second window's sidebar is never opened, so the case writes the keys itself, with the same key builders the sidebar uses (`src/utils/sidebarSessionKeys.ts`).
+
+| Step | Action | Expected Result |
+| ---- | ------ | --------------- |
+| 1    | Open a second window. Write sidebar keys for it, and for a made-up window id that no window has | - |
+| 2    | Close the second window | The second window's keys are gone. The made-up window's keys are still there |
 
 ---
 

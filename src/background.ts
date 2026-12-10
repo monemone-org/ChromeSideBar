@@ -8,6 +8,7 @@ import { TabAssociationManager } from './managers/impl/tabAssociationManager';
 import { bookmarkItemKey } from './managers/shared/tabAssociationsApi';
 import { SpaceTabManager } from './managers/impl/spaceTabManager';
 import { toChromeColor } from './utils/groupColors';
+import { SidebarSessionKeys } from './utils/sidebarSessionKeys';
 import { backgroundTestHooks } from './managers/impl/backgroundTestHooks';
 import {
   BACKGROUND_TEST_HOOK_ACTION,
@@ -314,7 +315,7 @@ chrome.bookmarks.onRemoved.addListener(async (_id, removeInfo) =>
   }
 });
 
-// Clean up in-memory maps and local backup when a window is closed
+// Clean up in-memory maps, session keys and local backup when a window is closed
 chrome.windows.onRemoved.addListener(async (windowId) =>
 {
   await stateReady;
@@ -329,6 +330,15 @@ chrome.windows.onRemoved.addListener(async (windowId) =>
   groupTracker.removeWindow(windowId);
   spaceTabManager.removeWindow(windowId);
   await tabAssociationManager.removeWindow(windowId);
+
+  // The sidebar's own per-window keys (scroll positions, expanded tab groups).
+  // The sidebar isn't running once its window is gone, so it can't remove them.
+  const sessionKeys = Object.keys(await chrome.storage.session.get(null));
+  const sidebarKeys = SidebarSessionKeys.keysForWindow(sessionKeys, windowId);
+  if (sidebarKeys.length > 0)
+  {
+    await chrome.storage.session.remove(sidebarKeys);
+  }
 });
 
 // Update tab indices in local backup when any tab is moved.

@@ -7,6 +7,7 @@ import { spaceTabManagerProxy } from '../../../managers/proxies/spaceTabManagerP
 import { TabHistoryManager } from '../../../managers/impl/tabHistoryManager';
 import { TabSpaceRegistry } from '../../../managers/impl/tabSpaceRegistry';
 import { WindowActiveSpaces } from '../../../managers/impl/windowActiveSpaces';
+import { SidebarSessionKeys } from '../../../utils/sidebarSessionKeys';
 import { resolveSpace, resolveTabId, waitFor } from '../stepHelpers';
 import { createTestBookmark, createTestPinnedSite, createTestSpace, TEST_SPACE_VIDEO_NAME, TEST_SPACE_WORK_NAME, testUrl } from '../fixtures';
 import { actionStep, activateTabNative, assertStep, closeTesterWindow, navigateTabHistory, openAudioTab, openBookmarkTab, openPageForTester, openPinnedTab, openRegularTab, pause, playTestAudio, stopTestAudio, switchSpaceVerified } from '../actions';
@@ -233,6 +234,10 @@ const windowStateKey = (windowId: number) => `${WindowActiveSpaces.STORAGE_KEY_P
 // How long background gets to finish its windows.onRemoved cleanup
 const WINDOW_CLEANUP_TIMEOUT_MS = 3000;
 
+// A window id Chrome won't hand out during the run, for E.5's keys that must
+// survive another window's cleanup
+const E5_UNRELATED_WINDOW_ID = 999999999;
+
 /**
  * Which of the three per-window session entries still name this window. Each
  * manager stores its own shape: the history and the registry are arrays of
@@ -335,8 +340,110 @@ export const E4_CLOSED_WINDOW_SESSION_CLEANUP: TestCase = {
   ],
 };
 
+// =============================================================================
+// E.5 - a closed window's sidebar keys are removed from session storage
+// =============================================================================
+
+/**
+ * The sidebar keys a window would have after its sidebar was used: a scroll
+ * position for two spaces and the expanded state of its tab groups. The
+ * values are made up; only the keys matter here.
+ */
+function sidebarKeysFor(windowId: number): Record<string, unknown>
+{
+  return {
+    [SidebarSessionKeys.scrollTop(windowId, 'all')]: 120,
+    [SidebarSessionKeys.scrollTop(windowId, 'e5-space')]: 40,
+    [SidebarSessionKeys.tabGroupExpandedState(windowId)]: { 1: true },
+  };
+}
+
+/** Which of `keys` are still in session storage. */
+async function keysStillStored(keys: string[]): Promise<string[]>
+{
+  const stored = await chrome.storage.session.get(keys);
+  return keys.filter(key => stored[key] !== undefined);
+}
+
+// E.5 - the sidebar saves a scroll position per space and the expanded state
+// of its tab groups per window, in session storage. The sidebar isn't running
+// when its window closes, so only background can remove them. Before the fix
+// nothing did, and they piled up for every window until the browser
+// restarted. See Issue #2 in
+// docs/test-reports/2026-12-09/code-audit-memory-resources-report-2026-12-09.md.
+//
+// The second window's sidebar is never opened, so the case writes the keys
+// itself, with the same key builders the sidebar uses. It also writes a set
+// for a window id that doesn't exist and checks those stay: the cleanup must
+// only remove the closed window's keys, and a made-up id keeps the case from
+// touching this window's real scroll position.
+export const E5_CLOSED_WINDOW_SIDEBAR_KEYS: TestCase = {
+  id: 'E.5',
+  title: 'A closed window\'s sidebar keys are removed from session storage (opens a second window)',
+  steps: [
+    openSecondWindow('otherWindow', 'otherTab', testUrl('e5-other-window')),
+
+    actionStep('Write sidebar keys for the second window and for an unrelated window id', async (ctx) =>
+    {
+      const windowId = ctx.refs.get('otherWindow') as number;
+      await chrome.storage.session.set({
+        ...sidebarKeysFor(windowId),
+        ...sidebarKeysFor(E5_UNRELATED_WINDOW_ID),
+      });
+    }),
+
+    actionStep('Close the second window', async (ctx) =>
+    {
+      await chrome.windows.remove(ctx.refs.get('otherWindow') as number);
+    }),
+
+    assertStep('Session storage no longer has the closed window\'s sidebar keys', async (ctx) =>
+    {
+      const windowId = ctx.refs.get('otherWindow') as number;
+      const keys = Object.keys(sidebarKeysFor(windowId));
+      let left: string[] = [];
+      try
+      {
+        await waitFor(
+          async () =>
+          {
+            left = await keysStillStored(keys);
+            return left.length === 0;
+          },
+          WINDOW_CLEANUP_TIMEOUT_MS,
+          () => `window ${windowId} is closed but these sidebar keys are still in session storage: ${left.join(', ')}`
+        );
+      }
+      finally
+      {
+        // Don't leave them behind for the next run when the check fails
+        await chrome.storage.session.remove(keys);
+      }
+    }),
+
+    assertStep('The unrelated window\'s sidebar keys are still there', async () =>
+    {
+      const keys = Object.keys(sidebarKeysFor(E5_UNRELATED_WINDOW_ID));
+      try
+      {
+        const kept = await keysStillStored(keys);
+        if (kept.length !== keys.length)
+        {
+          const removed = keys.filter(key => !kept.includes(key));
+          throw new Error(`closing one window also removed another window's keys: ${removed.join(', ')}`);
+        }
+      }
+      finally
+      {
+        await chrome.storage.session.remove(keys);
+      }
+    }),
+  ],
+};
+
 export const SECTION_E_CASES: TestCase[] = [
   E1_RELOAD_EXTENSION,
   E3_SERVICE_WORKER_RESTART,
   E4_CLOSED_WINDOW_SESSION_CLEANUP,
+  E5_CLOSED_WINDOW_SIDEBAR_KEYS,
 ];

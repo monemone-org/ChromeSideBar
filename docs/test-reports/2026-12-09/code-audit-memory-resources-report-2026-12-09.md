@@ -11,7 +11,7 @@ This audit looks for memory and resource leaks in the extension. It checks for c
 | Fix Status | Issue # | Description | Priority | Recommended | Dev Notes |
 |---|---|---|---|---|---|
 |   | 1 | Background `removeWindow()` methods don't update session storage, so a closed window's state comes back after a service worker restart | Low | Yes | Fixed in the four `removeWindow()` methods. Covered by in-panel case E.4 |
-|   | 2 | The sidebar's per-window session keys (`scrollTop_*`, `tabGroupExpandedState_*`) are never removed | Low | Yes | |
+|   | 2 | The sidebar's per-window session keys (`scrollTop_*`, `tabGroupExpandedState_*`) are never removed | Low | Yes | Background removes them in `windows.onRemoved`, key formats shared in `src/utils/sidebarSessionKeys.ts`. Covered by in-panel case E.5 |
 |   | 3 | Per-space data in local storage outlives a deleted space, and stays there across restarts | Low | Yes | |
 |   | 4 | Stale `windowId` in `useTabs`, so the batch-close suppression never runs | Low | Yes | |
 |   | 5 | `audibleTabs` in BookmarkTabsContext tracks every tab, not just managed ones | Low | No | |

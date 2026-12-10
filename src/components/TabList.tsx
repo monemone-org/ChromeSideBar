@@ -64,8 +64,9 @@ import { SyntheticListenerMap } from '@dnd-kit/core/dist/hooks/utilities';
 import clsx from 'clsx';
 import { GROUP_COLORS } from '../utils/groupColors';
 import { getIcon } from '../utils/spaceIcons';
+import { SidebarSessionKeys } from '../utils/sidebarSessionKeys';
 
-const getTabGroupExpandedStateKey = (windowId: number) => `tabGroupExpandedState_${windowId}`;
+const getTabGroupExpandedStateKey = (windowId: number) => SidebarSessionKeys.tabGroupExpandedState(windowId);
 
 interface DraggableTabProps {
   tab: chrome.tabs.Tab;

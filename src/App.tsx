@@ -33,6 +33,7 @@ import { SpaceDialogs } from './components/SpaceDialogs';
 import { useFontSize } from './contexts/FontSizeContext';
 import { getIconUrl } from './utils/iconify';
 import { isEmoji } from './utils/emoji';
+import { SidebarSessionKeys } from './utils/sidebarSessionKeys';
 import { GROUP_COLORS, getSpaceBgColor } from './utils/groupColors';
 import { Settings, Info, Upload, Download, RefreshCw, LayoutGrid, Undo2, Sparkles, Newspaper, Mail, Heart } from 'lucide-react';
 import { SectionHeader } from './components/SectionHeader';
@@ -82,7 +83,7 @@ interface SidebarContentProps
 
 // Storage key for scroll position per space per window
 const getScrollTopKey = (windowId: number, spaceId: string) =>
-  `scrollTop_${windowId}_${spaceId}`;
+  SidebarSessionKeys.scrollTop(windowId, spaceId);
 
 const SidebarContent: React.FC<SidebarContentProps> = ({
   onPin,
