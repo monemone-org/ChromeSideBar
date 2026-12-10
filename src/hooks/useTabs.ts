@@ -97,7 +97,15 @@ export const useTabs = (windowId?: number) => {
     }
   }, [handleError]);
 
+  // Keeps the Tabs list in sync with the window's tab events. Waits for
+  // windowId and re-runs when it changes: handleUpdate reads it to skip
+  // refetches during a batch (sort, close several), and a handler made on the
+  // first render, before SpacesContext knows the window, would hold undefined
+  // forever and never skip.
   useEffect(() => {
+    // The window isn't known on the first render; listen once it is
+    if (windowId === undefined) return;
+
     fetchTabs();
 
     const listeners = [
@@ -126,7 +134,7 @@ export const useTabs = (windowId?: number) => {
       listeners.forEach((listener: any) => listener?.removeListener(handleUpdate));
       if (debounceTimer) clearTimeout(debounceTimer);
     };
-  }, [fetchTabs]);
+  }, [fetchTabs, windowId]);
 
   // Close multiple tabs with batch mode to suppress individual onRemoved events
   const closeTabs = useCallback((tabIds: number[]) => {

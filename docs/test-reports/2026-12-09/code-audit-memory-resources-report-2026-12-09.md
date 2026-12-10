@@ -12,8 +12,8 @@ This audit looks for memory and resource leaks in the extension. It checks for c
 |---|---|---|---|---|---|
 |   | 1 | Background `removeWindow()` methods don't update session storage, so a closed window's state comes back after a service worker restart | Low | Yes | Fixed in the four `removeWindow()` methods. Covered by in-panel case E.4 |
 |   | 2 | The sidebar's per-window session keys (`scrollTop_*`, `tabGroupExpandedState_*`) are never removed | Low | Yes | Background removes them in `windows.onRemoved`, key formats shared in `src/utils/sidebarSessionKeys.ts`. Covered by in-panel case E.5 |
-|   | 3 | Per-space data in local storage outlives a deleted space, and stays there across restarts | Low | Yes | Went with removing on delete and restoring on undo (`DeleteSpaceAction`), plus a prune at background startup for older leftovers. Covered by Test Runner Z.1 to Z.6 |
-|   | 4 | Stale `windowId` in `useTabs`, so the batch-close suppression never runs | Low | Yes | |
+|   | 3 | Per-space data in local storage outlives a deleted space, and stays there across restarts | Low | Yes | Went with removing on delete and restoring on undo (`DeleteSpaceAction`), plus a prune at background startup for older leftovers. Covered by Test Runner Z.1 to Z.6, and E.6 for the startup prune |
+|   | 4 | Stale `windowId` in `useTabs`, so the batch-close suppression never runs | Low | Yes | Option A plus a guard: the effect waits for `windowId` and lists it as a dependency, so its listeners are attached once, with the real id. Covered by in-panel case F.5 |
 |   | 5 | `audibleTabs` in BookmarkTabsContext tracks every tab, not just managed ones | Low | No | |
 |   | 6 | A `PlacedTabs` entry stays until its tab closes when the tab was created in "All" | Low | No | |
 
@@ -204,7 +204,7 @@ Option A for the space-level keys. Skip pruning folder ids for now.
 
 ### Problem
 
-`useTabs` registers its tab listeners in an effect whose dependencies are only `[fetchTabs]`, but the handler also reads `windowId`. TabList calls `useTabs(windowId ?? undefined)`. `windowId` starts as `null` in SpacesContext and is set asynchronously, so the handler keeps seeing `windowId === undefined` and the effect never runs again. That means `batchOperationWindows.has(windowId)` is never true, and the suppression that `closeTabs` sets up does nothing. Closing N tabs still triggers fetches from the onRemoved events. The 50 ms debounce merges most of them, which is why nobody has noticed.
+`useTabs` registers its tab listeners in an effect whose dependencies are only `[fetchTabs]`, but the handler also reads `windowId`. TabList calls `useTabs(windowId ?? undefined)`. `windowId` starts as `null` in SpacesContext and is set asynchronously. The effect runs once on the first render, so its handler holds `windowId === undefined`. When the real id arrives, `fetchTabs` hasn't changed, so React skips the effect and the listeners keep that first handler. That means `batchOperationWindows.has(windowId)` is never true, and the suppression that `closeTabs` sets up does nothing. Closing N tabs still triggers fetches from the onRemoved events. The 50 ms debounce merges most of them, which is why nobody has noticed.
 
 This is a stale-closure bug rather than a leak. It's on the memory checklist, and the side effect is extra `tabs.query` calls and re-renders.
 

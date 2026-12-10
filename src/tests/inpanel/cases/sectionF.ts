@@ -2,8 +2,9 @@
 // docs/test/tab-space-association-test-cases.md#section-f---regression-check-on-pre-existing-behavior
 
 import { TestCase } from '../types';
-import { createTestBookmark, createTestBookmarkInFolder, createTestSpace, createTestSubfolder, createTestSubfolderInFolder, TEST_SPACE_VIDEO_NAME, TEST_SPACE_WORK_NAME, testUrl } from '../fixtures';
-import { actionStep, activateTabNative, dragTabRowToSpaceIcon, moveBookmarkTabToTabs, openBookmarkTab, openFillerBookmarksUntilScrollable, openNewTabNative, openRegularTab, setFollowActiveTabMode, showActiveTab, switchSpaceVerified } from '../actions';
+import { createTestBookmark, createTestBookmarkInFolder, createTestSpace, createTestSubfolder, createTestSubfolderInFolder, TEST_SPACE_VIDEO_NAME, TEST_SPACE_WORK_NAME, testOtherDomainUrl, testUrl } from '../fixtures';
+import { actionStep, activateTabNative, assertStep, dragTabRowToSpaceIcon, moveBookmarkTabToTabs, openBookmarkTab, openFillerBookmarksUntilScrollable, openNewTabNative, openRegularTab, setFollowActiveTabMode, showActiveTab, sortTabsListByDomain, switchSpaceVerified } from '../actions';
+import { sleep, waitFor } from '../stepHelpers';
 import { assertBookmarkLoaded, assertBookmarkRowExists, assertSidebarShowsSpace, assertTabExists, assertTabInSpace, assertTabInSpaceWithin, assertTabRowVisible } from '../assertions';
 
 // F.1 - dragging a tab row onto a space in the space bar. The move that drop
@@ -129,9 +130,185 @@ export const F4_SHOW_ACTIVE_TAB_DEEPLY_NESTED: TestCase = {
   ],
 };
 
+// F.5 - a sort of the Tabs list reads the tab list again once, at the end,
+// not after every tab it moves. While a batch (sort, close several) runs,
+// useTabs skips the refetch its tab listeners would schedule, and does one
+// fetch when the batch is done. See Issue #4 in
+// docs/test-reports/2026-12-09/code-audit-memory-resources-report-2026-12-09.md:
+// the listeners kept the windowId of their first render, which is undefined
+// until SpacesContext knows the window, so the skip never matched.
+//
+// Each move is slowed down past useTabs' 50 ms debounce, so a refetch the
+// listeners do schedule has time to run between two moves and gets counted.
+// Without the delay the debounce merges them into one, which is why nobody
+// noticed. The tabs alternate between two domains so the sort really moves
+// them.
+
+// Longer than useTabs' 50 ms debounce of its tab listeners
+const F5_MOVE_DELAY_MS = 80;
+// Fewer moves than this and a broken skip would not stand out from the one
+// fetch at the end
+const F5_MIN_MOVES = 3;
+// The fetch at the end, plus one for a move event that arrives just after it
+const F5_MAX_REFETCHES = 2;
+const F5_TAB_REFS = ['tab1', 'tab2', 'tab3', 'tab4', 'tab5', 'tab6'];
+
+/**
+ * Counts, while a sort runs, how often the Tabs list reads the window's tabs
+ * again (useTabs' fetchTabs: chrome.tabs.query({ currentWindow: true }) with
+ * a callback) and how many tabs of the window moved. Also slows each
+ * chrome.tabs.move down by F5_MOVE_DELAY_MS. Only this page's chrome.tabs is
+ * changed, and restore() puts it back.
+ */
+class TabListRefetchProbe
+{
+  refetches = 0;
+  moves = 0;
+
+  readonly #windowId: number;
+  #originalQuery: typeof chrome.tabs.query | null = null;
+  #originalMove: typeof chrome.tabs.move | null = null;
+  readonly #onMoved = (_tabId: number, info: chrome.tabs.TabMoveInfo) =>
+  {
+    if (info.windowId === this.#windowId) this.moves++;
+  };
+
+  constructor(windowId: number)
+  {
+    this.#windowId = windowId;
+  }
+
+  install(): void
+  {
+    const tabsApi = chrome.tabs as unknown as Record<string, unknown>;
+    const originalQuery = chrome.tabs.query;
+    const originalMove = chrome.tabs.move;
+    this.#originalQuery = originalQuery;
+    this.#originalMove = originalMove;
+
+    const countingQuery = (queryInfo: chrome.tabs.QueryInfo, callback?: (tabs: chrome.tabs.Tab[]) => void) =>
+    {
+      // Only fetchTabs' exact call: other code queries with a promise or other keys
+      const keys = Object.keys(queryInfo);
+      if (callback && keys.length === 1 && queryInfo.currentWindow === true) this.refetches++;
+      const query = originalQuery as (...args: unknown[]) => unknown;
+      return callback ? query.call(chrome.tabs, queryInfo, callback) : query.call(chrome.tabs, queryInfo);
+    };
+
+    const slowMove = (tabIds: number | number[], props: chrome.tabs.MoveProperties, callback?: (result: unknown) => void) =>
+    {
+      const move = originalMove as (...args: unknown[]) => unknown;
+      if (!callback)
+      {
+        return (move.call(chrome.tabs, tabIds, props) as Promise<unknown>)
+          .then(async (result) => { await sleep(F5_MOVE_DELAY_MS); return result; });
+      }
+      return move.call(chrome.tabs, tabIds, props, (result: unknown) => setTimeout(() => callback(result), F5_MOVE_DELAY_MS));
+    };
+
+    tabsApi.query = countingQuery;
+    tabsApi.move = slowMove;
+    // If Chrome ever makes these read-only, say so rather than measure nothing
+    if (chrome.tabs.query !== (countingQuery as unknown) || chrome.tabs.move !== (slowMove as unknown))
+    {
+      this.restore();
+      throw new Error('could not replace chrome.tabs.query / chrome.tabs.move in this page, so the refetches cannot be counted');
+    }
+
+    chrome.tabs.onMoved.addListener(this.#onMoved);
+  }
+
+  restore(): void
+  {
+    const tabsApi = chrome.tabs as unknown as Record<string, unknown>;
+    if (this.#originalQuery) tabsApi.query = this.#originalQuery;
+    if (this.#originalMove) tabsApi.move = this.#originalMove;
+    this.#originalQuery = null;
+    this.#originalMove = null;
+    chrome.tabs.onMoved.removeListener(this.#onMoved);
+  }
+}
+
+export const F5_SORT_REFETCHES_ONCE: TestCase = {
+  id: 'F.5',
+  title: 'Sorting the Tabs list reads the tab list again once, not after every move',
+  setup: async (getCtx) =>
+  {
+    await createTestSpace(getCtx, { ref: 'spaceA', name: TEST_SPACE_WORK_NAME });
+  },
+  steps: [
+    ...switchSpaceVerified('spaceA'),
+    // Alternating domains, so the sort has to move tabs to bring each domain together
+    ...F5_TAB_REFS.map((tabRef, i) => openRegularTab({
+      url: i % 2 === 0 ? testOtherDomainUrl(`f5-${tabRef}`) : testUrl(`f5-${tabRef}`),
+      spaceRef: 'spaceA',
+      tabRef,
+    })),
+
+    // A page still loading during the sort sends tab updates of its own,
+    // which would add refetches that have nothing to do with the sort
+    actionStep('Wait until the test tabs have finished loading', async (ctx) =>
+    {
+      let loading: number[] = [];
+      await waitFor(
+        async () =>
+        {
+          const tabs = await Promise.all(F5_TAB_REFS.map(ref => chrome.tabs.get(ctx.refs.get(ref) as number)));
+          loading = tabs.filter(t => t.status !== 'complete').map(t => t.id!);
+          return loading.length === 0;
+        },
+        10000,
+        () => `tabs [${loading.join(', ')}] were still loading after 10s`
+      );
+      // Let the Tabs list's own refetch for those updates run before counting starts
+      await sleep(200);
+    }),
+
+    actionStep(`Sort the Tabs list, each tab move slowed by ${F5_MOVE_DELAY_MS}ms, and count the Tabs list's refetches`, async (ctx) =>
+    {
+      // The same click-through sort A.5d uses, run inside this step so the
+      // probe is restored however it ends
+      const sortStep = sortTabsListByDomain();
+      if (sortStep.kind !== 'action') throw new Error('sortTabsListByDomain is no longer an action step');
+
+      const probe = new TabListRefetchProbe(ctx.windowId);
+      probe.install();
+      try
+      {
+        await sortStep.run(ctx);
+      }
+      finally
+      {
+        probe.restore();
+      }
+      ctx.refs.set('f5Moves', probe.moves);
+      ctx.refs.set('f5Refetches', probe.refetches);
+    }),
+
+    // Precondition: with only a move or two, a broken skip looks like a working one
+    assertStep(`The sort moved at least ${F5_MIN_MOVES} tabs`, async (ctx) =>
+    {
+      const moves = ctx.refs.get('f5Moves') as number;
+      if (moves < F5_MIN_MOVES) throw new Error(`the sort moved only ${moves} tab(s), too few to tell a refetch per move from one at the end`);
+    }),
+
+    assertStep(`The Tabs list read the tab list again at most ${F5_MAX_REFETCHES} times`, async (ctx) =>
+    {
+      const moves = ctx.refs.get('f5Moves') as number;
+      const refetches = ctx.refs.get('f5Refetches') as number;
+      if (refetches > F5_MAX_REFETCHES)
+      {
+        throw new Error(`the Tabs list read the tab list ${refetches} times during a sort that moved ${moves} tabs. `
+          + 'Its tab listeners did not skip the refetch while the sort ran (useTabs\' batch skip)');
+      }
+    }),
+  ],
+};
+
 export const SECTION_F_CASES: TestCase[] = [
   F1_DRAG_TAB_TO_SPACE,
   F2_MOVE_BOOKMARK_TAB_TO_TABS,
   F3_NEW_TAB_JOINS_ACTIVE_SPACE,
   F4_SHOW_ACTIVE_TAB_DEEPLY_NESTED,
+  F5_SORT_REFETCHES_ONCE,
 ];
