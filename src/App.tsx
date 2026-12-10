@@ -79,6 +79,9 @@ interface SidebarContentProps
   onShowToast?: (message: string) => void;
   onPerformAction?: (action: UndoableAction) => Promise<void>;
   onSpaceDropTargetChange?: (spaceId: string | null) => void;
+  // The two parts of the Space header's tab count (see TabList and BookmarkTree)
+  onSpaceTabCountChange?: (count: number) => void;
+  onLiveBookmarkCountChange?: (count: number) => void;
 }
 
 // Storage key for scroll position per space per window
@@ -104,6 +107,8 @@ const SidebarContent: React.FC<SidebarContentProps> = ({
   onShowToast,
   onPerformAction,
   onSpaceDropTargetChange,
+  onSpaceTabCountChange,
+  onLiveBookmarkCountChange,
 }) =>
 {
   const { activeSpace, activeSpaceId, windowId, getSpaceSwitchSource } = useSpacesContext();
@@ -202,6 +207,7 @@ const SidebarContent: React.FC<SidebarContentProps> = ({
         onShowToast={onShowToast}
         onPerformAction={onPerformAction}
         useSpaces={useSpaces}
+        onLiveBookmarkCountChange={onLiveBookmarkCountChange}
       />
       <TabList
         onPin={onPin}
@@ -216,6 +222,7 @@ const SidebarContent: React.FC<SidebarContentProps> = ({
         useSpaces={useSpaces}
         onSpaceDropTargetChange={onSpaceDropTargetChange}
         onPerformAction={onPerformAction}
+        onSpaceTabCountChange={onSpaceTabCountChange}
       />
     </div>
   );
@@ -227,9 +234,12 @@ interface SpaceTitleProps
   onEditSpace: (space: Space) => void;
   onDeleteSpace: (space: Space) => void;
   onCloseAllTabs: (space: Space) => void;
+  tabCount: number;
+  showTabCount: boolean;
+  onToggleTabCount: () => void;
 }
 
-const SpaceTitle: React.FC<SpaceTitleProps> = ({ onEditSpace, onDeleteSpace, onCloseAllTabs }) =>
+const SpaceTitle: React.FC<SpaceTitleProps> = ({ onEditSpace, onDeleteSpace, onCloseAllTabs, tabCount, showTabCount, onToggleTabCount }) =>
 {
   const { activeSpace } = useSpacesContext();
   const fontSize = useFontSize();
@@ -270,8 +280,15 @@ const SpaceTitle: React.FC<SpaceTitleProps> = ({ onEditSpace, onDeleteSpace, onC
       onEdit={() => onEditSpace(activeSpace)}
       onDelete={() => onDeleteSpace(activeSpace)}
       onCloseAllTabs={() => onCloseAllTabs(activeSpace)}
+      showTabCount={showTabCount}
+      onToggleTabCount={onToggleTabCount}
     />
   );
+
+  // "(8 tabs)" after the name, with the plain-words version as the tooltip
+  const tabWord = tabCount === 1 ? 'tab' : 'tabs';
+  const countText = showTabCount ? `(${tabCount} ${tabWord})` : undefined;
+  const countTitle = `${tabCount} open ${tabWord} in ${isAllSpace ? 'this window' : 'this Space'}`;
 
   return (
     <SectionHeader
@@ -283,6 +300,8 @@ const SpaceTitle: React.FC<SpaceTitleProps> = ({ onEditSpace, onDeleteSpace, onC
       showMenuButton={true}
       textClassName={colorStyle.text}
       labelClassName="font-bold"
+      countText={countText}
+      countTitle={countTitle}
     />
   );
 };
@@ -293,9 +312,12 @@ interface SpaceTitleWrapperProps
   onEditSpace: (space: Space) => void;
   onDeleteSpace: (space: Space) => void;
   onPerformAction?: (action: UndoableAction) => Promise<void>;
+  tabCount: number;
+  showTabCount: boolean;
+  onToggleTabCount: () => void;
 }
 
-const SpaceTitleWrapper: React.FC<SpaceTitleWrapperProps> = ({ onEditSpace, onDeleteSpace, onPerformAction }) =>
+const SpaceTitleWrapper: React.FC<SpaceTitleWrapperProps> = ({ onEditSpace, onDeleteSpace, onPerformAction, tabCount, showTabCount, onToggleTabCount }) =>
 {
   const { getTabIdsInSpace, windowId } = useSpacesContext();
   const { getItemKeyForTab, restoreItemAssociation } = useBookmarkTabsContext();
@@ -348,6 +370,9 @@ const SpaceTitleWrapper: React.FC<SpaceTitleWrapperProps> = ({ onEditSpace, onDe
         onEditSpace={onEditSpace}
         onDeleteSpace={onDeleteSpace}
         onCloseAllTabs={handleCloseAllTabs}
+        tabCount={tabCount}
+        showTabCount={showTabCount}
+        onToggleTabCount={onToggleTabCount}
       />
       <ConfirmDeleteDialog
         isOpen={confirmCloseAllDialog.isOpen}
@@ -601,6 +626,15 @@ function App() {
     false,
     { parse: (v) => v === 'true', serialize: (v) => v.toString() }
   );
+  const [showSpaceTabCount, setShowSpaceTabCount] = useChromeLocalStorage(
+    'sidebar-show-space-tab-count',
+    true,
+    { parse: (v) => v === 'true', serialize: (v) => v.toString() }
+  );
+  // The Space header's tab count, in two parts: TabList's rows in the
+  // Space's group, and BookmarkTree's live bookmark tabs
+  const [groupTabCount, setGroupTabCount] = useState(0);
+  const [liveBookmarkCount, setLiveBookmarkCount] = useState(0);
   const [useSpaceColor, setUseSpaceColor] = useChromeLocalStorage(
     'sidebar-use-space-color',
     false,
@@ -1177,6 +1211,9 @@ function App() {
         onEditSpace={handleEditSpace}
         onDeleteSpace={handleDeleteSpace}
         onPerformAction={performAction}
+        tabCount={groupTabCount + liveBookmarkCount}
+        showTabCount={showSpaceTabCount}
+        onToggleTabCount={() => setShowSpaceTabCount(!showSpaceTabCount)}
       />
 
       {/* Content with 2-finger swipe navigation */}
@@ -1199,6 +1236,8 @@ function App() {
         onShowToast={showToast}
         onPerformAction={performAction}
         onSpaceDropTargetChange={setSpaceDropTargetId}
+        onSpaceTabCountChange={setGroupTabCount}
+        onLiveBookmarkCountChange={setLiveBookmarkCount}
       />
 
       {/* Space Dialogs */}

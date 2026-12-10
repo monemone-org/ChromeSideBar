@@ -790,9 +790,11 @@ interface TabListProps {
   useSpaces?: boolean;  // When true, show "Add to Space" menu; when false, show "Add to Group" menu
   onSpaceDropTargetChange?: (spaceId: string | null) => void;
   onPerformAction?: (action: UndoableAction) => Promise<void>;
+  // Reports the Space's tab count for the Space header (see spaceTabCount)
+  onSpaceTabCountChange?: (count: number) => void;
 }
 
-export const TabList = ({ onPin, onPinMultiple, tabGroupDisplayOrder = 'groupsFirst', onTabGroupDisplayOrderChange, onExternalDropTargetChange: _onExternalDropTargetChange, resolveBookmarkDropTarget: _resolveBookmarkDropTarget, arcStyleEnabled = false, filterText = '', activeSpace: activeSpaceProp, useSpaces = true, onSpaceDropTargetChange: _onSpaceDropTargetChange, onPerformAction }: TabListProps) =>
+export const TabList = ({ onPin, onPinMultiple, tabGroupDisplayOrder = 'groupsFirst', onTabGroupDisplayOrderChange, onExternalDropTargetChange: _onExternalDropTargetChange, resolveBookmarkDropTarget: _resolveBookmarkDropTarget, arcStyleEnabled = false, filterText = '', activeSpace: activeSpaceProp, useSpaces = true, onSpaceDropTargetChange: _onSpaceDropTargetChange, onPerformAction, onSpaceTabCountChange }: TabListProps) =>
 {
   const { spaces, activeSpace: activeSpaceFromContext, windowId } = useSpacesContext();
   const { tabs, closeTabs, activateTab, moveTab, groupTab, ungroupTab, createGroupWithTab, createTabInGroup, createTab, duplicateTab, sortTabs, sortGroupTabs, error } = useTabs(windowId ?? undefined);
@@ -836,6 +838,25 @@ export const TabList = ({ onPin, onPinMultiple, tabGroupDisplayOrder = 'groupsFi
     }
     return filtered;
   }, [tabs, getManagedTabIds, filterText, isInSpace, activeSpace, tabGroups]);
+
+  // The Space header's tab count, this list's part of it: the tabs in the
+  // Space's group that this list shows, without the filter text. Live
+  // bookmark tabs are left out here and counted by BookmarkTree, so a tab is
+  // never counted twice. "All" counts every tab in the window (BookmarkTree
+  // adds nothing there).
+  const spaceTabCount = useMemo(() =>
+  {
+    if (!isInSpace || !activeSpace) return tabs.length;
+    const matchingGroup = tabGroups.find(g => g.title === activeSpace.name);
+    if (!matchingGroup) return 0;
+    const managedTabIds = getManagedTabIds();
+    return tabs.filter(tab => tab.groupId === matchingGroup.id && !managedTabIds.has(tab.id!)).length;
+  }, [tabs, getManagedTabIds, isInSpace, activeSpace, tabGroups]);
+
+  useEffect(() =>
+  {
+    onSpaceTabCountChange?.(spaceTabCount);
+  }, [spaceTabCount, onSpaceTabCountChange]);
 
   // Get all tab groups in current window
   // Spaces link to Chrome groups by matching Space.name to group.title

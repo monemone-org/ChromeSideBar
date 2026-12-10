@@ -13,6 +13,8 @@ interface SectionHeaderProps
   showMenuButton?: boolean;  // Show "..." button (default true). When false, use right-click for menu.
   textClassName?: string;  // Optional custom text color classes (overrides default gray)
   labelClassName?: string;  // Optional extra classes for the label span (e.g. font-bold)
+  countText?: string;  // Optional count shown after the label in normal weight, e.g. "(8 tabs)"
+  countTitle?: string;  // Tooltip for the count
 }
 
 export const SectionHeader: React.FC<SectionHeaderProps> = ({
@@ -24,6 +26,8 @@ export const SectionHeader: React.FC<SectionHeaderProps> = ({
   showMenuButton = true,
   textClassName,
   labelClassName,
+  countText,
+  countTitle,
 }) =>
 {
   const menuJustClosedRef = useRef(false);
@@ -59,6 +63,22 @@ export const SectionHeader: React.FC<SectionHeaderProps> = ({
 
   const defaultTextColor = 'text-gray-500 dark:text-gray-400';
 
+  // The label, then the optional count. The label truncates and the count
+  // keeps its width, so a long name never hides the count. Shared by both
+  // layouts below.
+  const labelContent = (
+    <span className="flex-1 min-w-0 flex items-baseline">
+      <span className={`truncate ${labelClassName ?? ''}`}>
+        {label}
+      </span>
+      {countText && (
+        <span data-tab-count className="ml-1.5 flex-shrink-0 font-normal" title={countTitle}>
+          {countText}
+        </span>
+      )}
+    </span>
+  );
+
   const headerContent = (
     <div
       className={`group relative flex items-center py-1 rounded select-none outline-none border-2 border-transparent ${textClassName ?? defaultTextColor}`}
@@ -73,9 +93,7 @@ export const SectionHeader: React.FC<SectionHeaderProps> = ({
           {icon}
         </span>
       )}
-      <span className={`flex-1 ${labelClassName ?? ''}`}>
-        {label}
-      </span>
+      {labelContent}
     </div>
   );
 
@@ -114,9 +132,7 @@ export const SectionHeader: React.FC<SectionHeaderProps> = ({
                 {icon}
               </span>
             )}
-            <span className="flex-1">
-              {label}
-            </span>
+            {labelContent}
             <button
               onMouseDown={(e) => handleMenuButtonMouseDown(e, isMenuOpen)}
               onClick={(e) => handleMenuButtonClick(e, openMenu)}

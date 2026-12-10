@@ -144,6 +144,15 @@ Array<{
 - Consumers: `src/background.ts` (space switching), `src/hooks/useFollowActiveTab.ts` (scrolling), `src/components/SettingsDialog.tsx`
 - Instances: 1 per extension (shared across windows)
 
+### `sidebar-show-space-tab-count`
+Whether the Space header shows the open tab count after the Space name, e.g. "(8 tabs)". Toggled from the header's "..." menu ("Show Tab Count")
+```typescript
+'true' | 'false'  // default 'true'
+```
+- Owner: `src/App.tsx` (via `useChromeLocalStorage`)
+- Consumers: `src/App.tsx` (SpaceTitle)
+- Instances: 1 per extension (shared across windows)
+
 ### `pinnedSites`
 Pinned sites list
 ```typescript

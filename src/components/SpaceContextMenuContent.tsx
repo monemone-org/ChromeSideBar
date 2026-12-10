@@ -1,6 +1,6 @@
 import React from 'react';
 import * as ContextMenu from './menu/ContextMenu';
-import { Pencil, X, Trash2 } from 'lucide-react';
+import { Pencil, X, Trash2, Check } from 'lucide-react';
 
 interface SpaceContextMenuContentProps
 {
@@ -8,6 +8,10 @@ interface SpaceContextMenuContentProps
   onEdit?: () => void;
   onDelete?: () => void;
   onCloseAllTabs?: () => void;
+  // "Show Tab Count" toggle - only shown when onToggleTabCount is passed (the
+  // Space header's menu, where the count is drawn; not the space bar's)
+  showTabCount?: boolean;
+  onToggleTabCount?: () => void;
 }
 
 export const SpaceContextMenuContent: React.FC<SpaceContextMenuContentProps> = ({
@@ -15,19 +19,38 @@ export const SpaceContextMenuContent: React.FC<SpaceContextMenuContentProps> = (
   onEdit,
   onDelete,
   onCloseAllTabs,
+  showTabCount,
+  onToggleTabCount,
 }) =>
 {
+  // The toggle and its separator, with a check mark while the count is shown
+  const tabCountItem = onToggleTabCount && (
+    <>
+      <ContextMenu.Item onSelect={onToggleTabCount}>
+        {showTabCount
+          ? <Check size={14} className="mr-2 flex-shrink-0" />
+          : <span className="w-[14px] mr-2 flex-shrink-0" />}
+        Show Tab Count
+      </ContextMenu.Item>
+      <ContextMenu.Separator />
+    </>
+  );
+
   if (isAllSpace)
   {
     return (
-      <ContextMenu.Item onSelect={onCloseAllTabs}>
-        <X size={14} className="mr-2 flex-shrink-0" /> Close All Tabs
-      </ContextMenu.Item>
+      <>
+        {tabCountItem}
+        <ContextMenu.Item onSelect={onCloseAllTabs}>
+          <X size={14} className="mr-2 flex-shrink-0" /> Close All Tabs
+        </ContextMenu.Item>
+      </>
     );
   }
 
   return (
     <>
+      {tabCountItem}
       <ContextMenu.Item onSelect={onEdit}>
         <Pencil size={14} className="mr-2 flex-shrink-0" /> Edit...
       </ContextMenu.Item>

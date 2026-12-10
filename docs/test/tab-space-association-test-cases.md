@@ -110,6 +110,7 @@ The Test Runner has a "Manual" checkbox. When you turn it on, each step that the
 | F.4  | Yes     |
 | F.5  | Yes     |
 | F.6  | Yes     |
+| F.7  | Yes     |
 | P.1  | Yes     |
 | P.2  | Yes     |
 | P.3  | Yes     |
@@ -757,6 +758,7 @@ This section checks related behavior that must not break. It is automated in `sr
 | 4   | Open a bookmark tab that is three collapsed folders deep in Space B, and activate it. Switch the sidebar to Space A. Then click "Show active tab" | The sidebar switches to Space B. All three folders expand. The sidebar scrolls to the bookmark row |
 | 5   | Open six tabs in Space A that alternate between two domains. Sort the Tabs list by domain, with each tab move slowed down past the Tabs list's 50 ms debounce | The sort moves at least 3 tabs. The Tabs list reads the tab list again at most twice: once at the end, plus one for a late move event. One read per move means its batch skip is broken (Issue #4 of the 2026-12-09 memory audit) |
 | 6   | With the search bar hidden, click the magnifying glass button on the toolbar | The search bar shows, and its text box has the focus, so you can type straight away |
+| 7   | In Space A, open two regular tabs, then a tab for one of its bookmarks. Close one regular tab, then the bookmark tab | The Space header shows the open tab count after the name: (2 tabs), (3 tabs), (2 tabs), (1 tab). Live bookmark tabs count; pinned-site tabs do not. "Show Tab Count" in the header's "..." menu hides the count, and clicking it again shows it |
 
 ---
 

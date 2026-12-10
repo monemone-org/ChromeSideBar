@@ -865,9 +865,12 @@ interface BookmarkTreeProps {
   onShowToast?: (message: string) => void;
   onPerformAction?: (action: UndoableAction) => Promise<void>;
   useSpaces?: boolean;
+  // Reports how many bookmarks in the Space's folder have a live tab, for the
+  // Space header's tab count
+  onLiveBookmarkCountChange?: (count: number) => void;
 }
 
-export const BookmarkTree = ({ onPin, onPinMultiple, hideOtherBookmarks = false, externalDropTarget, bookmarkOpenMode = 'arc', arcSingleClickOpensTab = true, arcShowTabTitleWhenDrifted = true, onResolverReady, filterLiveTabs = false, filterText = '', activeSpace, onShowToast, onPerformAction, useSpaces = true }: BookmarkTreeProps) => {
+export const BookmarkTree = ({ onPin, onPinMultiple, hideOtherBookmarks = false, externalDropTarget, bookmarkOpenMode = 'arc', arcSingleClickOpensTab = true, arcShowTabTitleWhenDrifted = true, onResolverReady, filterLiveTabs = false, filterText = '', activeSpace, onShowToast, onPerformAction, useSpaces = true, onLiveBookmarkCountChange }: BookmarkTreeProps) => {
   const { bookmarks, updateBookmark, createFolder, createBookmark, sortBookmarks, moveBookmark, duplicateBookmark, findFolderBySegments, getAllBookmarksInFolder, getBookmarkSegments, getBookmark, error } = useBookmarks();
   const {
     openBookmarkTab,
@@ -1037,6 +1040,30 @@ export const BookmarkTree = ({ onPin, onPinMultiple, hideOtherBookmarks = false,
     ? findFolderBySegments(activeSpace.bookmarkFolderSegments)
     : null;
   const isSpaceFolderMissing = spaceHasFolder && !spaceFolder;
+
+  // The Space header's tab count, this tree's part of it: the bookmarks in the
+  // Space's folder (subfolders included) that have a live tab, whether or not
+  // the tab is in the Space's group. 0 without a Space folder, including
+  // "All", where TabList already counts every tab in the window.
+  const liveBookmarkCount = useMemo(() =>
+  {
+    if (!spaceFolder) return 0;
+    let count = 0;
+    const stack: chrome.bookmarks.BookmarkTreeNode[] = [spaceFolder];
+    // Walk the folder's subtree, counting loaded bookmarks
+    while (stack.length > 0)
+    {
+      const node = stack.pop()!;
+      if (node.url && isBookmarkLoaded(node.id)) count++;
+      if (node.children) stack.push(...node.children);
+    }
+    return count;
+  }, [spaceFolder, isBookmarkLoaded]);
+
+  useEffect(() =>
+  {
+    onLiveBookmarkCountChange?.(liveBookmarkCount);
+  }, [liveBookmarkCount, onLiveBookmarkCountChange]);
 
   // Apply space filter if a space (not "all") is active
   // Show the space folder itself (not just children) so it's always a drop target

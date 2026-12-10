@@ -3,7 +3,7 @@
 
 import { TestCase } from '../types';
 import { createTestBookmark, createTestBookmarkInFolder, createTestSpace, createTestSubfolder, createTestSubfolderInFolder, TEST_SPACE_VIDEO_NAME, TEST_SPACE_WORK_NAME, testOtherDomainUrl, testUrl } from '../fixtures';
-import { actionStep, activateTabNative, assertStep, dragTabRowToSpaceIcon, moveBookmarkTabToTabs, openBookmarkTab, openFillerBookmarksUntilScrollable, openNewTabNative, openRegularTab, setFollowActiveTabMode, showActiveTab, sortTabsListByDomain, switchSpaceVerified } from '../actions';
+import { actionStep, activateTabNative, assertStep, closeTab, dragTabRowToSpaceIcon, moveBookmarkTabToTabs, openBookmarkTab, openFillerBookmarksUntilScrollable, openNewTabNative, openRegularTab, setFollowActiveTabMode, showActiveTab, sortTabsListByDomain, switchSpaceVerified } from '../actions';
 import { SimulatedMouse, sleep, waitFor } from '../stepHelpers';
 import { assertBookmarkLoaded, assertBookmarkRowExists, assertSidebarShowsSpace, assertTabExists, assertTabInSpace, assertTabInSpaceWithin, assertTabRowVisible } from '../assertions';
 
@@ -374,6 +374,139 @@ export const F6_SEARCH_BUTTON_FOCUSES_INPUT: TestCase = {
   ],
 };
 
+// F.7 - the Space header shows how many tabs are open in the Space: the tabs
+// in its Chrome group that the Tabs list shows, plus the live bookmark tabs of
+// the bookmarks in its folder (counted from the bookmark tree, so a bookmark
+// tab outside the group still counts). Pinned-site tabs are not counted.
+// The count is read from the header's [data-tab-count] element, after the
+// Space name, as "(N tabs)". The header's "..." menu has a "Show Tab Count"
+// item that turns it on and off for every Space.
+const F7_HEADER_MENU_BUTTON = 'button[aria-label="Space options"]';
+const F7_SHOW_COUNT_KEY = 'sidebar-show-space-tab-count';
+const F7_MENU_ITEM = 'Show Tab Count';
+const F7_COUNT_TIMEOUT_MS = 3000;
+
+/** The tab count the Space header shows, or why there isn't one. */
+function readSpaceHeaderCount(): { count?: number; problem?: string }
+{
+  const header = document.querySelector(F7_HEADER_MENU_BUTTON)?.parentElement;
+  if (!header) return { problem: 'the Space header (with its "Space options" button) is not in the sidebar' };
+  const countEl = header.querySelector('[data-tab-count]');
+  if (!countEl) return { problem: 'the Space header shows no tab count' };
+  const match = /\((\d+) tabs?\)/.exec(countEl.textContent ?? '');
+  if (!match) return { problem: `the Space header's count reads "${countEl.textContent}", not "(N tabs)"` };
+  return { count: Number(match[1]) };
+}
+
+function assertSpaceHeaderCount(expected: number, why: string)
+{
+  return assertStep(`The Space header shows (${expected} tab${expected === 1 ? '' : 's'}) - ${why}`, async () =>
+  {
+    let last: { count?: number; problem?: string } = {};
+    await waitFor(
+      () =>
+      {
+        last = readSpaceHeaderCount();
+        return last.count === expected;
+      },
+      F7_COUNT_TIMEOUT_MS,
+      () => last.problem ?? `the Space header shows (${last.count}), expected (${expected})`
+    );
+  });
+}
+
+/** Opens the Space header's "..." menu and clicks "Show Tab Count". */
+async function clickShowTabCountMenuItem(): Promise<void>
+{
+  const mouse = new SimulatedMouse();
+  const button = document.querySelector<HTMLElement>(F7_HEADER_MENU_BUTTON);
+  if (!button) throw new Error('the Space header has no "Space options" button');
+  await mouse.click(button, 'the Space header\'s "..." button');
+
+  // Menu items are divs (MenuBase's Item); the item is the div whose own text
+  // is the label. The menu first renders past the panel's edge and moves
+  // itself into view on the next render (see sortTabsListByDomain), so wait
+  // until the item is where a click would land on it.
+  let found = false;
+  const item = await waitFor(
+    () =>
+    {
+      const candidate = [...document.querySelectorAll<HTMLElement>('div.cursor-pointer')].find(d => d.textContent?.trim() === F7_MENU_ITEM);
+      found = candidate !== undefined;
+      if (!candidate) return undefined;
+      const { x, y } = SimulatedMouse.centerOf(candidate);
+      const hit = document.elementFromPoint(x, y);
+      return hit && candidate.contains(hit) ? candidate : undefined;
+    },
+    2000,
+    () => found
+      ? `the "${F7_MENU_ITEM}" menu item never came on screen after opening the Space header's menu`
+      : `the "${F7_MENU_ITEM}" item is not in the Space header's menu`
+  );
+  await mouse.click(item, `the "${F7_MENU_ITEM}" menu item`);
+}
+
+export const F7_SPACE_HEADER_TAB_COUNT: TestCase = {
+  id: 'F.7',
+  title: 'The Space header shows the number of open tabs, live bookmark tabs included',
+  setup: async (getCtx) =>
+  {
+    await createTestSpace(getCtx, { ref: 'spaceA', name: TEST_SPACE_WORK_NAME });
+    await createTestBookmark(getCtx(), 'spaceA', 'F7 bookmark', testUrl('f7-bookmark'), 'bm');
+  },
+  steps: [
+    // The count can be turned off from the menu; start with it on, and
+    // remember the tester's choice for the last step
+    actionStep('Turn the tab count on', async (ctx) =>
+    {
+      const stored = (await chrome.storage.local.get(F7_SHOW_COUNT_KEY))[F7_SHOW_COUNT_KEY];
+      ctx.refs.set('f7StoredSetting', stored === undefined ? null : stored);
+      await chrome.storage.local.set({ [F7_SHOW_COUNT_KEY]: JSON.stringify(true) });
+    }),
+
+    ...switchSpaceVerified('spaceA'),
+    openRegularTab({ url: testUrl('f7-tab-one'), spaceRef: 'spaceA', tabRef: 'tabOne' }),
+    openRegularTab({ url: testUrl('f7-tab-two'), spaceRef: 'spaceA', tabRef: 'tabTwo' }),
+    assertSpaceHeaderCount(2, 'two regular tabs'),
+
+    openBookmarkTab({ bookmarkRef: 'bm', url: testUrl('f7-bookmark'), spaceRef: 'spaceA', tabRef: 'bmTab' }),
+    assertBookmarkLoaded('bm', true),
+    assertSpaceHeaderCount(3, 'a live bookmark tab counts too'),
+
+    closeTab('tabOne'),
+    assertSpaceHeaderCount(2, 'one regular tab closed'),
+
+    closeTab('bmTab'),
+    assertSpaceHeaderCount(1, 'the bookmark tab closed'),
+
+    actionStep(`Turn the count off from the "..." menu ("${F7_MENU_ITEM}")`, async () =>
+    {
+      await clickShowTabCountMenuItem();
+    }),
+    assertStep('The Space header shows no tab count', async () =>
+    {
+      await waitFor(
+        () => readSpaceHeaderCount().count === undefined,
+        F7_COUNT_TIMEOUT_MS,
+        () => `the Space header still shows (${readSpaceHeaderCount().count}) after turning the count off`
+      );
+    }),
+
+    actionStep(`Turn the count back on from the "..." menu`, async () =>
+    {
+      await clickShowTabCountMenuItem();
+    }),
+    assertSpaceHeaderCount(1, 'turned back on'),
+
+    actionStep('Put back the tester\'s tab count setting', async (ctx) =>
+    {
+      const stored = ctx.refs.get('f7StoredSetting');
+      if (stored === null || stored === undefined) await chrome.storage.local.remove(F7_SHOW_COUNT_KEY);
+      else await chrome.storage.local.set({ [F7_SHOW_COUNT_KEY]: stored });
+    }),
+  ],
+};
+
 export const SECTION_F_CASES: TestCase[] = [
   F1_DRAG_TAB_TO_SPACE,
   F2_MOVE_BOOKMARK_TAB_TO_TABS,
@@ -381,4 +514,5 @@ export const SECTION_F_CASES: TestCase[] = [
   F4_SHOW_ACTIVE_TAB_DEEPLY_NESTED,
   F5_SORT_REFETCHES_ONCE,
   F6_SEARCH_BUTTON_FOCUSES_INPUT,
+  F7_SPACE_HEADER_TAB_COUNT,
 ];

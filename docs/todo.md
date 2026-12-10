@@ -1,6 +1,6 @@
 # TODO
 
-- [] show number of opened tabs in Space header (aka how many tabs are in the group)
+- [x] show number of opened tabs in Space header (aka how many tabs are in the group)
       - use bold font for space name
       - use normal font for number of opened tabs
 
