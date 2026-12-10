@@ -236,9 +236,11 @@ export const PinnedBar = ({
   // Check if end placeholder is drop target
   const isEndDropTarget = showDropIndicators && overId === 'pinnedBar-end';
 
+  // The bottom line is translucent black (white in dark mode) rather than a
+  // fixed grey, so it stays visible on a Space colour background as well
   return (
     <div
-      className="flex flex-wrap gap-1.5 px-2 py-1.5 border-b border-gray-200 dark:border-gray-700"
+      className="flex flex-wrap gap-1.5 px-2 py-1.5 border-b border-black/15 dark:border-white/20"
       data-dnd-zone="pinnedBar"
     >
       {visiblePinnedSites.map((site, index) => (

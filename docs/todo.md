@@ -12,7 +12,7 @@
 
 - [] per Space specific pin bar + pinned sites
 - [] custom labels between pinned sites, as a way to group pinned site buttons
-- [] the separater line between pinned site area and space title bar is not obvious when the space colour is used as the background colour.
+- [x] the separater line between pinned site area and space title bar is not obvious when the space colour is used as the background colour.
 
 - [] export/import - should cover extensions settings
 
