@@ -1,5 +1,15 @@
 ## Changelog
 
+## 1.0.384
+
+- New: the Space header shows how many tabs are open in the Space, e.g. "Work (8 tabs)", counting both its group's tabs and its open bookmark tabs; turn it off with "Show Tab Count" in the header's "..." menu
+- Clicking the search (magnifying glass) button now puts the cursor straight into the search box
+- Inactive spaces in the space bar show their emoji in black and white, so the active space stands out
+- The line under the pinned bar is now visible on a coloured Space background
+- Fixed: undoing a closed tab after renaming its space now puts the tab back in the renamed space's group, instead of a leftover group with the old name
+- Fixed: lower memory and storage use in long sessions - data kept for closed windows and deleted spaces is now cleaned up
+- Sorting the Tabs list or closing many tabs at once no longer reloads the list after every tab
+
 ## 1.0.372
 
 - Fixed: the icon picker in the Space create/edit dialog no longer stops loading icons after scrolling through a few screens (Iconify rate limit)

@@ -429,6 +429,30 @@ class CaseSelection
     return new CaseSelection(next);
   }
 
+  /** Whether every case in `cases` is checked. */
+  isAllSelected(cases: readonly TestCase[]): boolean
+  {
+    return cases.every(c => this.isSelected(c.id));
+  }
+
+  /** Whether no case in `cases` is checked. */
+  isNoneSelected(cases: readonly TestCase[]): boolean
+  {
+    return cases.every(c => !this.isSelected(c.id));
+  }
+
+  /** A selection with every case in `cases` unchecked. */
+  static none(cases: readonly TestCase[]): CaseSelection
+  {
+    return new CaseSelection(cases.map(c => c.id));
+  }
+
+  /** A selection with every case checked, in every section. */
+  static all(): CaseSelection
+  {
+    return new CaseSelection();
+  }
+
   /** Checks exactly the given cases and unchecks every other case in `cases`. */
   static onlyChecking(caseIds: ReadonlySet<string>, cases: readonly TestCase[]): CaseSelection
   {
@@ -1229,6 +1253,22 @@ export const TestRunnerPanel = ({
                   title="Check only the cases whose last result has a failing step, and uncheck everything else"
                 >
                   Select Failed
+                </button>
+                <button
+                  className="w-full text-left px-3 py-1.5 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-50 disabled:hover:bg-transparent"
+                  onClick={() => { updateSelection(CaseSelection.all()); setIsMenuOpen(false); }}
+                  disabled={isBusy || selection.isAllSelected(ALL_CASES)}
+                  title="Check every case in every section"
+                >
+                  Select All Sections
+                </button>
+                <button
+                  className="w-full text-left px-3 py-1.5 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-50 disabled:hover:bg-transparent"
+                  onClick={() => { updateSelection(CaseSelection.none(ALL_CASES)); setIsMenuOpen(false); }}
+                  disabled={isBusy || selection.isNoneSelected(ALL_CASES)}
+                  title="Uncheck every case in every section"
+                >
+                  Unselect All Sections
                 </button>
                 <button
                   className="w-full text-left px-3 py-1.5 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-50 disabled:hover:bg-transparent"
