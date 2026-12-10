@@ -6,6 +6,8 @@ import { Toolbar } from './components/Toolbar';
 import { SpaceBar } from './components/SpaceBar';
 import { SettingsDialog, SettingsValues, BookmarkOpenMode, TabGroupDisplayOrder } from './components/SettingsDialog';
 import { AboutDialog } from './components/AboutDialog';
+import { MemoryUsageDialog } from './components/MemoryUsageDialog';
+import { useSidebarMemoryRecorder } from './hooks/useSidebarMemoryRecorder';
 import { ExportDialog } from './components/ExportDialog';
 import { ImportDialog } from './components/ImportDialog';
 import { ArcImportDialog } from './components/ArcImportDialog';
@@ -658,6 +660,9 @@ function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [showAbout, setShowAbout] = useState(false);
   const [showTestRunner, setShowTestRunner] = useState(false);
+  const [showMemoryUsage, setShowMemoryUsage] = useState(false);
+  // DEV-only hourly memory usage samples; the hook does nothing in release builds
+  const recordSidebarMemoryNow = useSidebarMemoryRecorder();
   const [showExport, setShowExport] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [showArcImport, setShowArcImport] = useState(false);
@@ -1014,6 +1019,14 @@ function App() {
         onShowWelcome={() => setShowWelcome(true)}
       />
 
+      {import.meta.env.DEV && (
+        <MemoryUsageDialog
+          isOpen={showMemoryUsage}
+          onClose={() => setShowMemoryUsage(false)}
+          onRecordSidebarNow={recordSidebarMemoryNow}
+        />
+      )}
+
       <ExportDialogWrapper
         isOpen={showExport}
         onClose={() => setShowExport(false)}
@@ -1187,6 +1200,10 @@ function App() {
                 <DropdownMenu.Item onSelect={() => setShowTestRunner(true)}>
                   <span className="w-[14px] mr-2" />
                   Test Runner…
+                </DropdownMenu.Item>
+                <DropdownMenu.Item onSelect={() => setShowMemoryUsage(true)}>
+                  <span className="w-[14px] mr-2" />
+                  Memory Usage…
                 </DropdownMenu.Item>
                 <DropdownMenu.Item onSelect={() => chrome.runtime.reload()}>
                   <RefreshCw size={14} className="mr-2" />

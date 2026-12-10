@@ -54,6 +54,11 @@ export type BackgroundTestHookRequest =
   // that stops the worker reads it before and after, to tell whether the
   // worker really started again
   | { op: 'getWorkerStartId' }
+  // Record background's memory usage sample (storage use). With onlyIfDue,
+  // only when the last one is over an hour old - the sidebars' hourly timer
+  // sends this, since the worker cannot keep a timer of its own. Without it,
+  // now, however recent the last one is (the dialog's "Record Now").
+  | { op: 'recordMemoryUsage'; onlyIfDue?: boolean }
   // Release every gate and forget every armed failure
   | { op: 'reset' };
 

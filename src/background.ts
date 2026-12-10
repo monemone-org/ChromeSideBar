@@ -1,4 +1,5 @@
 import { fetchFaviconAsBase64, getFaviconUrl } from './utils/favicon';
+import { MemoryUsageRecorder } from './utils/memoryUsageRecorder';
 import { parseManagerActionId, RoutedManager } from './managers/proxies/messageRouting';
 import { SpaceManager } from './managers/impl/spaceManager';
 import { TabHistoryManager } from './managers/impl/tabHistoryManager';
@@ -37,7 +38,6 @@ class TabGroupTracker
   {
     return this.#activeGroups.get(windowId);
   }
-
   setActiveGroup(windowId: number, groupId: number): void
   {
     this.#activeGroups.set(windowId, groupId);
@@ -488,6 +488,15 @@ registerManager(pinnedSitesManager);
 registerManager(tabAssociationManager);
 registerManager(spaceTabManager);
 
+// =============================================================================
+// DEV memory usage history (see utils/memoryUsageRecorder.ts)
+// =============================================================================
+
+// Background records the extension's storage use. The worker cannot keep a
+// timer of its own (Chrome stops it when idle), so the sidebars' hourly timer
+// wakes it with the recordMemoryUsage test hook - see
+// hooks/useSidebarMemoryRecorder.ts and handleBackgroundTestHook below.
+
 // Picked once per service worker start, for the getWorkerStartId test hook.
 // Module scope, so it only changes when the worker really starts again.
 const WORKER_START_ID = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -538,6 +547,17 @@ async function handleBackgroundTestHook(request: BackgroundTestHookRequest): Pro
 
       case 'getWorkerStartId':
         return { ok: true, value: WORKER_START_ID };
+
+      case 'recordMemoryUsage':
+        if (request.onlyIfDue)
+        {
+          await MemoryUsageRecorder.recordIfDue({ kind: 'background' });
+        }
+        else
+        {
+          await MemoryUsageRecorder.recordNow({ kind: 'background' });
+        }
+        return { ok: true };
 
       case 'reset':
         backgroundTestHooks.reset();

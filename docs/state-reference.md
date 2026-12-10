@@ -186,6 +186,24 @@ number[]
 
 ---
 
+### `devMemoryUsage_background`, `devMemoryUsage_sidebar_${windowId}`
+DEV builds only. Memory usage history for leak hunting, one key per source (background, or the sidebar of one window), one sample about every hour, kept for 7 days. Kept on disk rather than in memory so the history itself does not show up as a leak. A source with no sample in 7 days (a closed window's sidebar) has its key removed
+```typescript
+Array<{
+  time: number;
+  heapUsed?: number;      // sidebar samples: performance.memory
+  heapTotal?: number;
+  localBytes?: number;    // background samples: storage.local use, these keys excluded
+  sessionBytes?: number;  // background samples (storage is shared, so recorded once)
+}>
+```
+- Owner: `src/utils/memoryUsageRecorder.ts` (MemoryUsageRecorder class)
+- Writers: `src/background.ts` (storage use, when a sidebar's hourly timer wakes it), `src/hooks/useSidebarMemoryRecorder.ts` (heap, hourly timer)
+- Consumers: `src/components/MemoryUsageDialog.tsx` (DEV menu "Memory Usage…")
+- Instances: 1 for background, plus 1 per window with an open sidebar
+
+---
+
 ## Browser localStorage
 
 Stored via browser `localStorage` using `useLocalStorage` hook.

@@ -156,6 +156,16 @@ export async function getWorkerStartId(): Promise<string>
   return await sendHook({ op: 'getWorkerStartId' }) as string;
 }
 
+/**
+ * Have background record its memory usage sample: now (the Memory Usage
+ * dialog's "Record Now"), or with onlyIfDue only when the last one is over an
+ * hour old (the sidebars' hourly timer).
+ */
+export async function recordBackgroundMemoryUsage(onlyIfDue = false): Promise<void>
+{
+  await sendHook({ op: 'recordMemoryUsage', onlyIfDue });
+}
+
 /** Release every gate and drop every armed failure, so one case can't leak into the next. */
 export async function resetBackgroundTestHooks(): Promise<void>
 {
