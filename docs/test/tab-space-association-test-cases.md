@@ -91,6 +91,8 @@ The Test Runner has a "Manual" checkbox. When you turn it on, each step that the
 | C.2e | Yes     |
 | C.2f | Yes     |
 | C.2g | Yes     |
+| C.2h | Yes     |
+| C.2i | Yes     |
 | D.1  | Yes     |
 | D.1b | Yes     |
 | D.2  | Yes     |
@@ -620,6 +622,30 @@ Every test tab is an `example.com` URL, so all the dropdown rows have the same t
 | 7    | Go back some steps first. Then do steps 2 to 4 again on the "Next" button | It behaves the same, and lists the entries after the current position |
 
 Not covered: the timer cancel in `handleHistoryMouseLeave`. To reach it, you must press the button and move off it in the 300 ms before the dropdown opens. This is too hard to do the same way every time.
+
+#### C.2h Audio tabs list opened by a press (quick-jump off)
+
+The runner does the setup, opens the list with simulated mouse events, and checks the list in the DOM of the sidebar. The case is automated in `src/tests/inpanel/cases/sectionC.ts`.
+
+C.2f calls `getAudioTabLists` directly, so it covers only the background half of the list. This case adds the sidebar half: the button, `handleOpenAudioDialog` in `App.tsx`, and the rows of `AudioTabsDropdown.tsx`.
+
+| Step | Action | Expected Result |
+| ---- | ------ | --------------- |
+| 1    | In Settings, turn off "Audio button: click to jump, hold to show list" | - |
+| 2    | Play audio in two tabs, one in Space A and one in Space B. Show Space B in the sidebar | - |
+| 3    | Click the audio button on the toolbar once | The list opens. It shows both playing tabs, each with its title and a speaker icon. Tabs that played earlier show below "Recently played" |
+| 4    | Click the entry of the Space A tab | The sidebar switches to Space A and activates the tab. The list closes |
+
+#### C.2i Audio tabs list opened by a hold (quick-jump on)
+
+The same as C.2h, with the other setting. A quick click in this setting jumps to a tab instead of opening the list. C.2e covers that.
+
+| Step | Action | Expected Result |
+| ---- | ------ | --------------- |
+| 1    | In Settings, turn on "Audio button: click to jump, hold to show list" | - |
+| 2    | Play audio in two tabs, one in Space A and one in Space B. Show Space B in the sidebar | - |
+| 3    | Press and hold the audio button for approximately half a second | The list opens, as in C.2h step 3 |
+| 4    | Click the entry of the Space A tab | The sidebar switches to Space A and activates the tab. The list closes |
 
 ---
 

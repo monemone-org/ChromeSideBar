@@ -765,7 +765,15 @@ function App() {
     appendPinnedSites,
   } = usePinnedSites();
   const { bookmarks } = useBookmarks();
-  const { tabs, refreshTabs } = useTabs();
+  // App sits outside SpacesProvider, so it has no context windowId; resolve
+  // this window itself. useTabs only fetches and listens once it has one, and
+  // the audio dialog reads this tabs list
+  const [currentWindowId, setCurrentWindowId] = useState<number | undefined>(undefined);
+  useEffect(() =>
+  {
+    chrome.windows.getCurrent((win) => setCurrentWindowId(win.id));
+  }, []);
+  const { tabs, refreshTabs } = useTabs(currentWindowId);
   const { hasUnreadNews, markNewsRead, openNews } = useNewsCheck();
 
   const handleApplySettings = (newSettings: SettingsValues) => {

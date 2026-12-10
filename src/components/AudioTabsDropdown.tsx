@@ -45,6 +45,9 @@ export const AudioTabsDropdown = ({
     return (
       <DropdownMenu.Item
         key={tab.id}
+        data-testid="audio-tab-row"
+        data-tab-id={tab.id}
+        data-playing={showSpeakerIcon}
         onSelect={() => handleSelectTab(tab)}
       >
         {icon}
@@ -59,7 +62,7 @@ export const AudioTabsDropdown = ({
   const hasHistoryTabs = historyTabs && historyTabs.length > 0;
 
   return (
-    <DropdownMenu.Content className="min-w-48 max-w-72 max-h-64 overflow-y-auto">
+    <DropdownMenu.Content data-testid="audio-tab-dropdown" className="min-w-48 max-w-72 max-h-64 overflow-y-auto">
       {hasPlayingTabs && (
         playingTabs.map((tab) => renderTabItem(tab, true))
       )}
@@ -76,7 +79,7 @@ export const AudioTabsDropdown = ({
         </>
       )}
       {!hasPlayingTabs && !hasHistoryTabs && (
-        <div className="px-3 py-4 text-center text-gray-500 dark:text-gray-400">
+        <div data-testid="audio-tab-empty" className="px-3 py-4 text-center text-gray-500 dark:text-gray-400">
           No audio playing
         </div>
       )}

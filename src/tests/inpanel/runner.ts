@@ -64,7 +64,7 @@ export function isParkedStepResult(result: TestResult): boolean
  * The panel parks itself for such a step and never shows this, unless it
  * could not open the parked page or was closed before the page finished.
  */
-export const PARK_PENDING_INSTRUCTION = 'This step runs with the sidebar unloaded, on the parked page (test-parked.html), and it has not run yet. Click Resume to open the parked page and run it. If the page does not open, rebuild with npm run build:debug and reload the extension.';
+export const PARK_PENDING_INSTRUCTION = 'This step runs with the sidebar unloaded, on the parked page (test-parked.html), and it has not run yet. Click **"Resume"** to open the parked page and run it. If the page does not open, rebuild with npm run build:debug and reload the extension.';
 
 export interface RunOutcome
 {

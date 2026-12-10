@@ -21,6 +21,11 @@ export const ARC_SHOW_TAB_TITLE_WHEN_DRIFTED_KEY = 'sidebar-arc-show-tab-title-w
 export const BOOKMARK_OPEN_MODE_KEY = 'sidebar-bookmark-open-mode';
 const DEFAULT_BOOKMARK_OPEN_MODE = 'arc';
 
+// chrome.storage.local key Settings writes for "Audio button: click to jump,
+// hold to show list" (see the useChromeLocalStorage call for audioQuickJump in
+// App.tsx). Off by default, so a press opens the list
+export const AUDIO_QUICK_JUMP_KEY = 'sidebar-audio-quick-jump';
+
 export const TEST_URL_PREFIX = 'https://example.com/inpanel-test-';
 // Same tagging on a second domain, for cases that navigate a tab off
 // example.com (Section U's URL-drift cases). Not www.example.com: drift
@@ -412,4 +417,7 @@ export async function resetTestData(getCtx: () => TestContext): Promise<void>
     [BOOKMARK_OPEN_MODE_KEY]: DEFAULT_BOOKMARK_OPEN_MODE,
     [ARC_SHOW_TAB_TITLE_WHEN_DRIFTED_KEY]: 'true',
   });
+
+  // C.2h and C.2i set the audio button mode; reset it to its default (off)
+  await chrome.storage.local.set({ [AUDIO_QUICK_JUMP_KEY]: 'false' });
 }

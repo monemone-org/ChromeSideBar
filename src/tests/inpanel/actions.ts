@@ -12,12 +12,13 @@ import { ClosedPanelRunner, ManualStep, PauseOptions, SavedRefs, StepRunner, Tes
 import { getScrollContainer, resolveSpace, resolveStringRef, resolveTabId, resolveTabRowSelector, SimulatedMouse, sleep, waitFor } from './stepHelpers';
 import { assertSidebarShowsSpace } from './assertions';
 import { spaceTabManagerProxy } from '../../managers/proxies/spaceTabManagerProxy';
-import { ARC_SHOW_TAB_TITLE_WHEN_DRIFTED_KEY, AudioTestPage, BOOKMARK_OPEN_MODE_KEY, testUrl } from './fixtures';
+import { ARC_SHOW_TAB_TITLE_WHEN_DRIFTED_KEY, AUDIO_QUICK_JUMP_KEY, AudioTestPage, BOOKMARK_OPEN_MODE_KEY, testUrl } from './fixtures';
 import { DEV_TEST_RUN_COMMAND_ACTION, DevTestRunCommandMessage, DevTestRunCommandReply } from '../../utils/devTestCommand';
 import { TEST_AUDIO_CONTROL_ACTION, TestAudioCommand, TestAudioControlMessage, TestAudioControlReply } from './testAudioProtocol';
 import { tabHistoryManagerProxy } from '../../managers/proxies/tabHistoryManagerProxy';
 import { TabHistoryItem } from '../../managers/shared/tabHistoryManagerApi';
 import { TAB_HISTORY_HOLD_MS } from '../../utils/tabHistoryHold';
+import { AUDIO_BUTTON_HOLD_MS } from '../../utils/audioButtonHold';
 import { lastAudibleTrackerProxy } from '../../managers/proxies/lastAudibleTrackerProxy';
 
 /** Set the "Follow active tab" mode via the same chrome.storage.local key Settings writes - background.ts (space-switch) and useFollowActiveTab (scroll) both read this key directly, so this is the real setting, not a UI simulation. */
@@ -157,6 +158,237 @@ export function selectAudioTabFromDropdown(tabRef: string): TestStep
 
       await spaceTabManagerProxy.setActiveTabAndSpace(tabId);
     },
+  };
+}
+
+/**
+ * Writes the "Audio button" setting through the same storage key Settings
+ * uses, so App.tsx picks the change up through chrome.storage.onChanged.
+ */
+export function setAudioQuickJump(enabled: boolean): TestStep
+{
+  return {
+    kind: 'action',
+    label: enabled
+      ? 'Set the audio button to quick-jump (hold for the list)'
+      : 'Set the audio button to show the list on press',
+    run: async () =>
+    {
+      await chrome.storage.local.set({ [AUDIO_QUICK_JUMP_KEY]: enabled.toString() });
+    },
+  };
+}
+
+/** One row of the audio list, or one entry the background says it should show. */
+interface AudioListEntry
+{
+  tabId: number;
+  playing: boolean;
+  text: string;
+}
+
+/**
+ * The audio button and its list as a test sees them. The button's title
+ * changes with the setting (Toolbar.tsx), so both titles are accepted.
+ */
+class AudioListToolbar
+{
+  // The written instruction's "about half a second": Toolbar opens the list
+  // once the button has been held for AUDIO_BUTTON_HOLD_MS, and the margin
+  // keeps this a hold if that threshold is ever raised
+  static readonly #HOLD_MS = AUDIO_BUTTON_HOLD_MS + 200;
+
+  readonly #mouse = new SimulatedMouse();
+
+  static describe(entries: AudioListEntry[]): string
+  {
+    return entries
+      .map(entry => '"' + entry.text + '" (tab ' + entry.tabId + (entry.playing ? ', playing' : '') + ')')
+      .join(', ');
+  }
+
+  button(): HTMLElement
+  {
+    const button = document.querySelector<HTMLElement>(
+      'button[title^="Click to jump to audio tab"], button[title^="Show tabs playing audio"]'
+    );
+    if (!button) throw new Error('the audio button is not in the sidebar');
+    return button;
+  }
+
+  dropdown(): HTMLElement | null
+  {
+    return document.querySelector<HTMLElement>('[data-testid="audio-tab-dropdown"]');
+  }
+
+  isEmptyStateShown(): boolean
+  {
+    return document.querySelector('[data-testid="audio-tab-empty"]') !== null;
+  }
+
+  rows(): HTMLElement[]
+  {
+    return [...document.querySelectorAll<HTMLElement>('[data-testid="audio-tab-row"]')];
+  }
+
+  /** The rows as entries, in the order the list shows them. */
+  entries(): AudioListEntry[]
+  {
+    return this.rows().map(row => ({
+      tabId: Number(row.dataset.tabId),
+      playing: row.dataset.playing === 'true',
+      text: (row.textContent ?? '').trim(),
+    }));
+  }
+
+  rowFor(tabId: number): HTMLElement | undefined
+  {
+    return this.rows().find(row => Number(row.dataset.tabId) === tabId);
+  }
+
+  async press(): Promise<void>
+  {
+    await this.#mouse.click(this.button(), 'the audio button');
+  }
+
+  async hold(): Promise<void>
+  {
+    await this.#mouse.pressAndHold(this.button(), AudioListToolbar.#HOLD_MS, 'the audio button');
+  }
+
+  async clickRow(row: HTMLElement, description: string): Promise<void>
+  {
+    await this.#mouse.click(row, description);
+  }
+
+  async waitForDropdown(gesture: 'press' | 'hold'): Promise<void>
+  {
+    const how = gesture === 'hold' ? 'holding the audio button for ' + AudioListToolbar.#HOLD_MS + 'ms' : 'pressing the audio button';
+    await waitFor(() => this.dropdown() !== null, GESTURE_EFFECT_TIMEOUT_MS,
+      () => how + ' did not open the audio list');
+  }
+
+  async waitForDropdownClosed(): Promise<void>
+  {
+    await waitFor(() => this.dropdown() === null, GESTURE_EFFECT_TIMEOUT_MS,
+      () => 'the audio list was still open ' + (GESTURE_EFFECT_TIMEOUT_MS / 1000) + 's after clicking a row');
+  }
+
+  /**
+   * Closes the list if a failed step left it open. Waits a little first, as
+   * the history toolbar does, since the list opens only after an async lookup
+   * and may appear after the step has already failed.
+   */
+  async closeLeftoverDropdown(): Promise<void>
+  {
+    const LATE_OPEN_GRACE_MS = 300;
+    const RECHECK_MS = 150;
+
+    await sleep(LATE_OPEN_GRACE_MS);
+    this.#pressEscapeIfOpen();
+    await sleep(RECHECK_MS);
+    this.#pressEscapeIfOpen();
+  }
+
+  #pressEscapeIfOpen(): void
+  {
+    if (this.dropdown() === null) return;
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
+  }
+}
+
+/**
+ * What the audio list should show, from the background: the playing tabs,
+ * then the recently played ones, each with the text its row shows (the tab's
+ * title, or its URL when it has none).
+ */
+async function expectedAudioEntries(windowId: number): Promise<AudioListEntry[]>
+{
+  const { playingTabIds, historyTabIds } = await lastAudibleTrackerProxy.getAudioTabLists(windowId);
+
+  // Look up each listed tab's title; a tab closed since the lookup is skipped
+  const expected: AudioListEntry[] = [];
+  const addTabs = async (ids: number[], playing: boolean) =>
+  {
+    for (const tabId of ids)
+    {
+      const tab = await chrome.tabs.get(tabId).catch(() => undefined);
+      if (tab) expected.push({ tabId, playing, text: tab.title || tab.url || '' });
+    }
+  };
+  await addTabs(playingTabIds, true);
+  await addTabs(historyTabIds, false);
+  return expected;
+}
+
+/**
+ * Checks the open audio list against the background. The playing rows come
+ * first and are compared as a set: the background orders them by last stop,
+ * then by tab strip position, and the list does not have to follow that. The
+ * recently played rows follow, in the background's order. Each row must show
+ * its tab's title and the right playing flag. Throws naming both lists when
+ * they differ.
+ */
+async function checkAudioRows(windowId: number, toolbar: AudioListToolbar): Promise<void>
+{
+  const expected = await expectedAudioEntries(windowId);
+  if (expected.length === 0)
+  {
+    throw new Error('background reports no audio tabs, so the list has nothing to show - the case\'s earlier steps did not start playback');
+  }
+
+  const expectedPlaying = expected.filter(entry => entry.playing);
+  const expectedHistory = expected.filter(entry => !entry.playing);
+  const sameEntry = (a: AudioListEntry, b: AudioListEntry) =>
+    a.tabId === b.tabId && a.playing === b.playing && a.text === b.text;
+
+  // The list renders after an async lookup, so poll until the rows match
+  await waitFor(() =>
+  {
+    const shown = toolbar.entries();
+    if (shown.length !== expected.length) return false;
+
+    const shownPlaying = shown.slice(0, expectedPlaying.length);
+    const shownHistory = shown.slice(expectedPlaying.length);
+    const playingMatch = expectedPlaying.every(entry => shownPlaying.some(row => sameEntry(row, entry)));
+    const historyMatch = shownHistory.every((row, i) => sameEntry(row, expectedHistory[i]));
+    return playingMatch && historyMatch;
+  }, GESTURE_EFFECT_TIMEOUT_MS, () => toolbar.isEmptyStateShown()
+    ? 'the audio list opened but shows "No audio playing", while background has [' + AudioListToolbar.describe(expected) + ']'
+    : 'the audio list shows [' + AudioListToolbar.describe(toolbar.entries()) + '], but background has [' + AudioListToolbar.describe(expected) + ']');
+}
+
+/**
+ * C.2h and C.2i: open the audio list with a simple press (quick-jump off) or
+ * a hold (quick-jump on), check its rows against the background, then click
+ * the row of the named tab. Picks by tab id, not position, since the order of
+ * the playing rows is not something the case controls. Throws when the list
+ * does not open, a row does not match, or the tab is not listed.
+ */
+export function openAudioListGesture(gesture: 'press' | 'hold', tabRef: string): StepRunner
+{
+  return async (ctx) =>
+  {
+    const toolbar = new AudioListToolbar();
+    const tabId = resolveTabId(ctx, tabRef);
+    try
+    {
+      if (gesture === 'hold') await toolbar.hold();
+      else await toolbar.press();
+
+      await toolbar.waitForDropdown(gesture);
+      await checkAudioRows(ctx.windowId, toolbar);
+
+      const row = toolbar.rowFor(tabId);
+      if (!row) throw new Error('tab "' + tabRef + '" (id ' + tabId + ') is not in the audio list, so it cannot be picked');
+      await toolbar.clickRow(row, 'the "' + tabRef + '" row of the audio list');
+      await toolbar.waitForDropdownClosed();
+    }
+    catch (err)
+    {
+      await toolbar.closeLeftoverDropdown();
+      throw err;
+    }
   };
 }
 
@@ -1432,9 +1664,9 @@ export function sortTabsListByDomain(): TestStep
     }, SETTLE_TIMEOUT_MS, () => `the tab order was still changing ${SETTLE_TIMEOUT_MS}ms after the sort started`);
   }, {
     steps: [
-      'In the sidebar, scroll to the **Tabs** header and click its **...** button.',
-      `Choose **${MENU_LABEL}**.`,
-      'Wait until the tabs stop moving, then click Resume below.',
+      'In the sidebar, scroll to the **Tabs** header and click its **"..."** button.',
+      `Choose **"${MENU_LABEL}"**.`,
+      'Wait until the tabs stop moving, then click **"Resume"** below.',
     ],
   });
 }

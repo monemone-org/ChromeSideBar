@@ -50,7 +50,7 @@ export const E1_RELOAD_EXTENSION: TestCase = {
     pause(
       'Manual step: reload the extension',
       [
-        'In the `chrome://extensions` tab that just opened, find this extension and click its **reload** button (circular arrow icon).',
+        'In the `chrome://extensions` tab that just opened, find this extension and click its **"Reload"** button (circular arrow icon).',
         'Reopen the sidebar panel to resume.',
       ],
       { external: 'reload-extension' }
@@ -156,8 +156,8 @@ export const E3_SERVICE_WORKER_RESTART: TestCase = {
     actionStep('Start audio playback in the tone tab', playTestAudio('audioTab'), {
       steps: [
         'Switch to the newly opened test tone tab in Chrome.',
-        'Click **Play** and let it play for a second or two (unmuted - a muted tab does not count as audible).',
-        'Come back to the sidebar and click Resume below.',
+        'Click **"Play"** and let it play for a second or two (unmuted - a muted tab does not count as audible).',
+        'Come back to the sidebar and click **"Resume"** below.',
       ],
     }),
     assertTabAudible('audioTab', true),
@@ -165,9 +165,9 @@ export const E3_SERVICE_WORKER_RESTART: TestCase = {
     // The tab stays open - it has to survive into the restart
     actionStep('Stop audio playback in the tone tab', stopTestAudio('audioTab'), {
       steps: [
-        'Switch back to the test tone tab and click **Stop**, so the tab goes silent.',
+        'Switch back to the test tone tab and click **"Stop"**, so the tab goes silent.',
         'Leave the tab open - it has to survive into the restart.',
-        'Come back to the sidebar and click Resume below.',
+        'Come back to the sidebar and click **"Resume"** below.',
       ],
     }),
     assertTabAudible('audioTab', false),
@@ -194,13 +194,13 @@ export const E3_SERVICE_WORKER_RESTART: TestCase = {
         // Stopped from chrome://serviceworker-internals rather than DevTools:
         // DevTools on an extension worker has no Stop button, and while it
         // is attached it keeps the worker alive, so idling out never happens.
-        `In the window that just opened, find the entry whose Script is **chrome-extension://${chrome.runtime.id}/background.js** and click its **Stop** button.`,
+        `In the window that just opened, find the entry whose Script is **chrome-extension://${chrome.runtime.id}/background.js** and click its **"Stop"** button.`,
         // Another copy of this sidebar in the same Chrome has an entry of its
         // own, and stopping that one leaves this extension's worker running
         `Match the extension id, not the name: search the page for **${chrome.runtime.id}**. Another copy of this sidebar (an older unpacked build or the store version) has an entry of its own, and stopping that one does nothing here.`,
-        'If that entry already shows **Running Status: STOPPED** (only a **Start** button), the worker has idled out and this step is done. Close any DevTools window open on the worker first - it keeps the worker running.',
-        'Do NOT click **Unregister** - it removes the worker\'s registration, which a stop does not. Do NOT reload the extension from chrome://extensions either - that is a fresh extension load and clears chrome.storage.session, which is exactly what this case needs kept.',
-        'Come back to this window by clicking inside the sidebar, not a tab, and click Resume below.',
+        'If that entry already shows **Running Status: STOPPED** (only a **"Start"** button), the worker has idled out and this step is done. Close any DevTools window open on the worker first - it keeps the worker running.',
+        'Do NOT click **"Unregister"** - it removes the worker\'s registration, which a stop does not. Do NOT reload the extension from chrome://extensions either - that is a fresh extension load and clears chrome.storage.session, which is exactly what this case needs kept.',
+        'Come back to this window by clicking inside the sidebar, not a tab, and click **"Resume"** below.',
       ],
       { external: 'stop-service-worker' }
     ),
@@ -555,13 +555,13 @@ export const E6_STARTUP_PRUNES_DELETED_SPACE_PREFERENCES: TestCase = {
         // Stopped from chrome://serviceworker-internals rather than DevTools:
         // DevTools on an extension worker has no Stop button, and while it
         // is attached it keeps the worker alive, so idling out never happens.
-        `In the window that just opened, find the entry whose Script is **chrome-extension://${chrome.runtime.id}/background.js** and click its **Stop** button.`,
+        `In the window that just opened, find the entry whose Script is **chrome-extension://${chrome.runtime.id}/background.js** and click its **"Stop"** button.`,
         // Another copy of this sidebar in the same Chrome has an entry of its
         // own, and stopping that one leaves this extension's worker running
         `Match the extension id, not the name: search the page for **${chrome.runtime.id}**. Another copy of this sidebar (an older unpacked build or the store version) has an entry of its own, and stopping that one does nothing here.`,
-        'If that entry already shows **Running Status: STOPPED** (only a **Start** button), the worker has idled out and this step is done. Close any DevTools window open on the worker first - it keeps the worker running.',
-        'Do NOT click **Unregister** - it removes the worker\'s registration, which a stop does not. Do NOT reload the extension from chrome://extensions either.',
-        'Come back to this window by clicking inside the sidebar, and click Resume below.',
+        'If that entry already shows **Running Status: STOPPED** (only a **"Start"** button), the worker has idled out and this step is done. Close any DevTools window open on the worker first - it keeps the worker running.',
+        'Do NOT click **"Unregister"** - it removes the worker\'s registration, which a stop does not. Do NOT reload the extension from chrome://extensions either.',
+        'Come back to this window by clicking inside the sidebar, and click **"Resume"** below.',
       ],
       { external: 'stop-service-worker' }
     ),

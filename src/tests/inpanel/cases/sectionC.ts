@@ -35,9 +35,9 @@
 // ---------------------------------------------------------------------------
 
 import { FollowActiveTabMode } from '../../../utils/followActiveTab';
-import { TestCase } from '../types';
+import { TestCase, TestStep } from '../types';
 import { AudioTestPage, createTestBookmark, createTestBookmarkInFolder, createTestPinnedSite, createTestSpace, createTestSubfolder, TEST_SPACE_VIDEO_NAME, TEST_SPACE_WORK_NAME, testUrl } from '../fixtures';
-import { actionStep, activateTabNative, assertStep, audioQuickJump, closeTab, dismissHistoryDropdownWithClick, holdHistoryButtonAndPickTopRow, navigateTabHistory, openAudioBookmarkTab, openAudioTab, openBookmarkTab, openFillerBookmarksUntilScrollable, openFillerTabsUntilScrollable, openPinnedTab, openRegularTab, playTestAudio, pressShortcut, quickClickHistoryButton, scrollRowOutOfView, selectAudioTabFromDropdown, selectTabFromHistoryDropdown, setFollowActiveTabMode, showActiveTab, switchSpaceVerified } from '../actions';
+import { actionStep, activateTabNative, assertStep, audioQuickJump, closeTab, dismissHistoryDropdownWithClick, holdHistoryButtonAndPickTopRow, navigateTabHistory, openAudioBookmarkTab, openAudioListGesture, openAudioTab, openBookmarkTab, openFillerBookmarksUntilScrollable, openFillerTabsUntilScrollable, openPinnedTab, openRegularTab, playTestAudio, pressShortcut, quickClickHistoryButton, scrollRowOutOfView, selectAudioTabFromDropdown, selectTabFromHistoryDropdown, setAudioQuickJump, setFollowActiveTabMode, showActiveTab, switchSpaceVerified } from '../actions';
 import { assertAudioListIncludes, assertBookmarkRowExists, assertCommandShortcutBound, assertShortcutListenerRegistered, assertSidebarShowsSpace, assertTabActive, assertTabAudible, assertTabRowVisible } from '../assertions';
 
 const MODES: FollowActiveTabMode[] = ['off', 'space', 'space-and-scroll'];
@@ -571,7 +571,7 @@ export const C2C_HISTORY_SHORTCUTS: TestCase = {
       steps: [
         'Press the "Previous Used Tab" shortcut (default Cmd+Shift+Comma - check chrome://extensions/shortcuts if unsure).',
         'Leave the sidebar panel open.',
-        'Click Resume below.',
+        'Click **"Resume"** below.',
       ],
     }),
     assertSidebarShowsSpace('spaceA'),
@@ -581,7 +581,7 @@ export const C2C_HISTORY_SHORTCUTS: TestCase = {
       steps: [
         'Press the "Next Used Tab" shortcut (default Cmd+Shift+Period).',
         'Leave the sidebar panel open.',
-        'Click Resume below.',
+        'Click **"Resume"** below.',
       ],
     }),
     assertSidebarShowsSpace('spaceB'),
@@ -618,7 +618,7 @@ export const C2C_HISTORY_SHORTCUTS_SAME_SPACE: TestCase = {
       steps: [
         'Press the "Previous Used Tab" shortcut (default Cmd+Shift+Comma - check chrome://extensions/shortcuts if unsure).',
         'Leave the sidebar panel open.',
-        'Click Resume below.',
+        'Click **"Resume"** below.',
       ],
     }),
     assertTabActive('tab1'),
@@ -631,7 +631,7 @@ export const C2C_HISTORY_SHORTCUTS_SAME_SPACE: TestCase = {
       steps: [
         'Press the "Next Used Tab" shortcut (default Cmd+Shift+Period).',
         'Leave the sidebar panel open.',
-        'Click Resume below.',
+        'Click **"Resume"** below.',
       ],
     }),
     assertTabActive('tab2'),
@@ -743,8 +743,8 @@ export const C2E_AUDIO_QUICK_JUMP: TestCase = {
     actionStep('Start audio playback in the tone tab', playTestAudio('audioTab'), {
       steps: [
         'Switch to the newly opened test tone tab in Chrome.',
-        'Click **Play** and leave it playing (unmuted - a muted tab does not count as audible).',
-        'Come back to the sidebar and click Resume below.',
+        'Click **"Play"** and leave it playing (unmuted - a muted tab does not count as audible).',
+        'Come back to the sidebar and click **"Resume"** below.',
       ],
     }),
     assertTabAudible('audioTab', true),
@@ -784,8 +784,8 @@ export const C2E_AUDIO_QUICK_JUMP_BOOKMARK: TestCase = {
     actionStep('Start audio playback in the tone tab', playTestAudio('audioTab'), {
       steps: [
         'Switch to the newly opened test tone tab in Chrome.',
-        'Click **Play** and leave it playing (unmuted - a muted tab does not count as audible).',
-        'Come back to the sidebar and click Resume below.',
+        'Click **"Play"** and leave it playing (unmuted - a muted tab does not count as audible).',
+        'Come back to the sidebar and click **"Resume"** below.',
       ],
     }),
     assertTabAudible('audioTab', true),
@@ -822,8 +822,8 @@ export const C2E_AUDIO_QUICK_JUMP_SAME_SPACE: TestCase = {
     actionStep('Start audio playback in the tone tab', playTestAudio('audioTab'), {
       steps: [
         'Switch to the newly opened test tone tab in Chrome.',
-        'Click **Play** and leave it playing (unmuted - a muted tab does not count as audible).',
-        'Come back to the sidebar and click Resume below.',
+        'Click **"Play"** and leave it playing (unmuted - a muted tab does not count as audible).',
+        'Come back to the sidebar and click **"Resume"** below.',
       ],
     }),
     assertTabAudible('audioTab', true),
@@ -861,8 +861,8 @@ export const C2E_AUDIO_QUICK_JUMP_SAME_SPACE_COLLAPSED: TestCase = {
     actionStep('Start audio playback in the tone tab', playTestAudio('audioTab'), {
       steps: [
         'Switch to the newly opened test tone tab in Chrome.',
-        'Click **Play** and leave it playing (unmuted - a muted tab does not count as audible).',
-        'Come back to the sidebar and click Resume below.',
+        'Click **"Play"** and leave it playing (unmuted - a muted tab does not count as audible).',
+        'Come back to the sidebar and click **"Resume"** below.',
       ],
     }),
     assertTabAudible('audioTab', true),
@@ -880,9 +880,11 @@ export const C2E_AUDIO_QUICK_JUMP_SAME_SPACE_COLLAPSED: TestCase = {
 };
 
 // Two audible tabs, so the dropdown has a real choice to make. The target is
-// deliberately the one in spaceA, opened FIRST and so the older of the two -
-// audioQuickJump (C.2e) always takes playingTabIds[0], the most recent, so
-// picking the older entry is exactly what separates this case from that one.
+// the one in spaceA, picked by name while the sidebar shows spaceB.
+// audioQuickJump (C.2e) always takes playingTabIds[0] instead, whichever tab
+// the background lists first (by last stop, then by tab strip position; see
+// getAudioTabLists), so picking a named entry is what separates this case from
+// that one.
 export const C2F_AUDIO_DROPDOWN: TestCase = {
   id: 'C.2f',
   title: 'Select a tab from the audio tabs dropdown list',
@@ -905,9 +907,9 @@ export const C2F_AUDIO_DROPDOWN: TestCase = {
     // recent, so selecting the Work entry is a real choice and not the default
     actionStep('Start playback in both tone tabs, Work first', playTestAudio('audioTabA', 'audioTabB'), {
       steps: [
-        'Two test tone tabs were opened. Click **Play** on both, leaving both unmuted.',
+        'Two test tone tabs were opened. Click **"Play"** on both, leaving both unmuted.',
         `Play the ${TEST_SPACE_WORK_NAME} one FIRST, then the ${TEST_SPACE_VIDEO_NAME} one - the ${TEST_SPACE_VIDEO_NAME} tab must be the more recent, so selecting the ${TEST_SPACE_WORK_NAME} entry is a real choice rather than the default.`,
-        'Come back to the sidebar and click Resume below.',
+        'Come back to the sidebar and click **"Resume"** below.',
       ],
     }),
     assertTabAudible('audioTabA', true),
@@ -938,6 +940,81 @@ export const C2F_AUDIO_DROPDOWN: TestCase = {
     assertSidebarShowsSpace('spaceB'),
     assertTabRowVisible('audioTabB', true),
   ],
+};
+
+// C.2h and C.2i - the audio button's list, in both settings of "Audio button:
+// click to jump, hold to show list". C.2h leaves it off, so a simple press
+// opens the list; C.2i turns it on, so the list opens on a hold. Both play two
+// tone tabs, one per space, check the list's rows against the background, then
+// pick the tab in the space the sidebar does not show. The pick is by tab id,
+// not position: the background lists playing tabs by last stop, then by tab
+// strip position, so which row comes first is not something the case controls.
+function audioListSetup(): TestCase['setup']
+{
+  return async (getCtx) =>
+  {
+    await createTestSpace(getCtx, { ref: 'spaceA', name: TEST_SPACE_WORK_NAME });
+    await createTestSpace(getCtx, { ref: 'spaceB', name: TEST_SPACE_VIDEO_NAME });
+  };
+}
+
+function audioListSteps(quickJump: boolean, gesture: 'press' | 'hold'): TestStep[]
+{
+  const gestureInstruction = gesture === 'hold'
+    ? 'Press and hold the toolbar\'s audio (speaker) button for about half a second, until the list appears.'
+    : 'Click the toolbar\'s audio (speaker) button once.';
+
+  return [
+    setFollowActiveTabMode('off'),
+    setAudioQuickJump(quickJump),
+    ...switchSpaceVerified('spaceA'),
+    openAudioTab({ spaceRef: 'spaceA', tabRef: 'audioTabA' }),
+
+    ...switchSpaceVerified('spaceB'),
+    openAudioTab({ spaceRef: 'spaceB', tabRef: 'audioTabB' }),
+
+    actionStep('Start playback in both tone tabs', playTestAudio('audioTabA', 'audioTabB'), {
+      steps: [
+        'Two test tone tabs were opened. Click **"Play"** on both, leaving both unmuted.',
+        'Come back to the sidebar and click **"Resume"** below.',
+      ],
+    }),
+    assertTabAudible('audioTabA', true),
+    assertTabAudible('audioTabB', true),
+
+    // Show spaceB, so picking spaceA's tab must switch the space
+    ...switchSpaceVerified('spaceB'),
+    assertSidebarShowsSpace('spaceB'),
+
+    // The actual step under test: the gesture, the rows, and the pick
+    assertStep(
+      'Open the audio list with ' + (gesture === 'hold' ? 'a press-and-hold' : 'a simple press') + ': both playing tabs are listed and flagged, and the ' + TEST_SPACE_WORK_NAME + ' tab is picked',
+      openAudioListGesture(gesture, 'audioTabA'), {
+        confirm: 'Did the list show both tone tabs with a speaker icon, and did picking the ' + TEST_SPACE_WORK_NAME + ' tab switch to it?',
+        steps: [
+          gestureInstruction,
+          'Check the list shows both test tone tabs, each with a speaker icon on the right.',
+          'Click the row of the ' + TEST_SPACE_WORK_NAME + ' tone tab.',
+          'Come back to the sidebar and answer below.',
+        ],
+      }),
+    assertTabActive('audioTabA'),
+    assertSidebarShowsSpace('spaceA'),
+  ];
+}
+
+export const C2H_AUDIO_LIST_PRESS: TestCase = {
+  id: 'C.2h',
+  title: 'Audio list: simple press opens the list (quick-jump off)',
+  setup: audioListSetup(),
+  steps: audioListSteps(false, 'press'),
+};
+
+export const C2I_AUDIO_LIST_HOLD: TestCase = {
+  id: 'C.2i',
+  title: 'Audio list: press-and-hold opens the list (quick-jump on)',
+  setup: audioListSetup(),
+  steps: audioListSteps(true, 'hold'),
 };
 
 // C.2g - the press-and-hold gesture itself, which C.2d deliberately skips.
@@ -991,7 +1068,7 @@ export const C2G_HISTORY_DROPDOWN_GESTURE: TestCase = {
     assertStep('Hold Previous: the dropdown opens, every row shows a title and a favicon or the grey fallback, and the top row is picked', holdHistoryButtonAndPickTopRow('prev'), {
       confirm: 'Did the dropdown appear on the hold, and did every row show a title plus either a favicon or the grey fallback square?',
       steps: [
-        'Press and hold the toolbar\'s "Previous" (back arrow) button for about half a second, until a dropdown appears.',
+        'Press and hold the toolbar\'s **"Previous"** (back arrow) button for about half a second, until a dropdown appears.',
         'Check every row shows a title, and either a favicon or a small grey square where one is missing (Toolbar.tsx falls back to that square, so a grey one is not a failure). The titles all read the same because these are example.com test tabs - that is expected.',
         'Click the TOP row. The list is most-recent-first, so that is the tab activated just before the current one.',
         'Come back to the sidebar and answer below.',
@@ -1008,7 +1085,7 @@ export const C2G_HISTORY_DROPDOWN_GESTURE: TestCase = {
     assertStep('Quick-click Previous: it navigates without opening the dropdown', quickClickHistoryButton('prev'), {
       confirm: 'Did the quick click navigate WITHOUT opening the dropdown?',
       steps: [
-        'Click the toolbar\'s "Previous" button and release immediately.',
+        'Click the toolbar\'s **"Previous"** button and release immediately.',
         'No dropdown should appear - a quick click navigates instead of opening the list.',
         'Come back to the sidebar and answer below.',
       ],
@@ -1027,8 +1104,8 @@ export const C2G_HISTORY_DROPDOWN_GESTURE: TestCase = {
     assertStep('Click Previous with the dropdown open: the dropdown closes and nothing navigates', dismissHistoryDropdownWithClick('prev'), {
       confirm: 'Did the click dismiss the open dropdown without navigating anywhere?',
       steps: [
-        'Press and hold "Previous" until the dropdown appears.',
-        'Click "Previous" once, normally, while the dropdown is still open.',
+        'Press and hold **"Previous"** until the dropdown appears.',
+        'Click **"Previous"** once, normally, while the dropdown is still open.',
         'The dropdown should close, and nothing should navigate.',
         'Come back to the sidebar and answer below.',
       ],
@@ -1042,7 +1119,7 @@ export const C2G_HISTORY_DROPDOWN_GESTURE: TestCase = {
     assertStep('Hold Next: the dropdown lists the entries ahead of the current position, and the top row is picked', holdHistoryButtonAndPickTopRow('next'), {
       confirm: 'Did the Next dropdown list the entries AHEAD of the current position, with titles and favicons?',
       steps: [
-        'Press and hold the toolbar\'s "Next" (forward arrow) button until its dropdown appears.',
+        'Press and hold the toolbar\'s **"Next"** (forward arrow) button until its dropdown appears.',
         'It should list the entries ahead of the current position, again with titles and favicons.',
         'Click the TOP row.',
         'Come back to the sidebar and answer below.',
@@ -1076,4 +1153,6 @@ export const SECTION_C_CASES: TestCase[] = [
   C2E_AUDIO_QUICK_JUMP_SAME_SPACE_COLLAPSED,
   C2F_AUDIO_DROPDOWN,
   C2G_HISTORY_DROPDOWN_GESTURE,
+  C2H_AUDIO_LIST_PRESS,
+  C2I_AUDIO_LIST_HOLD,
 ];

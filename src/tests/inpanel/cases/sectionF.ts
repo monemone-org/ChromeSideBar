@@ -34,7 +34,7 @@ export const F1_DRAG_TAB_TO_SPACE: TestCase = {
       steps: [
         `The sidebar is showing "${TEST_SPACE_WORK_NAME}", which has exactly one tab.`,
         `Drag that tab row onto the "${TEST_SPACE_VIDEO_NAME}" space icon in the space bar (hover an icon to see its name) and drop it there.`,
-        'Click Resume below.',
+        'Click **"Resume"** below.',
       ],
     }),
 

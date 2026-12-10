@@ -6,6 +6,7 @@ import { useSpacesContext } from '../contexts/SpacesContext';
 import { tabHistoryManagerProxy } from '../managers/proxies/tabHistoryManagerProxy';
 import { TabHistoryItem } from '../managers/shared/tabHistoryManagerApi';
 import { TAB_HISTORY_HOLD_MS } from '../utils/tabHistoryHold';
+import { AUDIO_BUTTON_HOLD_MS } from '../utils/audioButtonHold';
 
 interface ToolbarProps
 {
@@ -115,7 +116,7 @@ export const Toolbar = forwardRef<HTMLButtonElement, ToolbarProps>(({
     {
       audioIsLongPressRef.current = true;
       onAudioDialogOpen();
-    }, 400);
+    }, AUDIO_BUTTON_HOLD_MS);
   }, [onAudioDialogOpen, onAudioTabJump]);
 
   const handleAudioMouseUp = useCallback(() =>

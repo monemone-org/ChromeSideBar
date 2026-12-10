@@ -140,8 +140,8 @@ export const T1_PLAYING_TAB_ONTO_BOOKMARK: TestCase = {
     actionStep('Start audio playback in the tone tab', playTestAudio('audioTab'), {
       steps: [
         'Switch to the newly opened test tone tab in Chrome.',
-        'Click **Play** and let it play for a second or two - unmuted, a muted tab does not count as audible.',
-        'Come back to the sidebar and click Resume below.',
+        'Click **"Play"** and let it play for a second or two - unmuted, a muted tab does not count as audible.',
+        'Come back to the sidebar and click **"Resume"** below.',
       ],
     }),
     assertTabAudible('audioTab', true),
@@ -502,7 +502,7 @@ export const T6_BOOKMARK_DROP_LANDS_IN_TARGET_SPACE: TestCase = {
       steps: [
         `In the sidebar's bookmark tree, drag "T6 bookmark" onto the "${TEST_SPACE_VIDEO_NAME}" icon in the space bar and drop it there.`,
         'A new tab opens for it - leave it alone.',
-        'Click Resume below.',
+        'Click **"Resume"** below.',
       ],
     }),
     {
@@ -651,7 +651,7 @@ export const T7B_RESTORE_THEN_UNGROUP_PANEL_CLOSED: TestCase = {
     closedPanelStep('Ungroup the restored bookmark tab, panel closed', ungroupTabWhileClosed('tab'), {
       steps: [
         'Close the sidebar panel (Cmd+Shift+E or the toolbar icon).',
-        `In Chrome's own tab strip, right-click the tab for "${testUrl('t7b')}" → Remove from group.`,
+        `In Chrome's own tab strip, right-click the tab for "${testUrl('t7b')}" → **"Remove from group"**.`,
         'Reopen the sidebar panel to resume.',
       ],
     }),

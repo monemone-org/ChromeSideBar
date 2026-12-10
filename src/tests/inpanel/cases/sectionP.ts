@@ -857,7 +857,7 @@ export const P6_BACKGROUND_FILLS_MISSING_FAVICON: TestCase = {
       [
         'In the Clear browsing data dialog that just opened, tick **Browsing history**.',
         'Set the time range to **All time** - anything shorter leaves the icon for this case\'s site in place.',
-        'Click **Delete data**, then come back and click Resume.',
+        'Click **"Delete data"**, then come back and click **"Resume"**.',
       ],
       // The driver does this in a window of its own, and only on a test
       // profile inside tools/tmp/ (see tools/run-inpanel-tests.mjs)
@@ -1083,8 +1083,8 @@ export const P7_FAVICON_PATCH_DOES_NOT_RESURRECT: TestCase = {
     actionStep('Race a background favicon write against an unpin', openRaceTabAndUnpin({ urlRef: 'pinAUrl', unpinRef: 'pinB', faviconPinRef: 'pinA', raceTabRef: 'raceTab' }), {
       steps: [
         `Click this link to open the page in a background tab: ${P7_RACE_URL}`,
-        `The moment you click it, unpin "${P7_PIN_B_TITLE}" from the pinned bar (right-click it, then Unpin) - closer together is better, but do not worry about being exact.`,
-        'Come back to the sidebar and click Resume.',
+        `The moment you click it, unpin "${P7_PIN_B_TITLE}" from the pinned bar (right-click it, then **"Unpin"**) - closer together is better, but do not worry about being exact.`,
+        'Come back to the sidebar and click **"Resume"**.',
       ],
     }),
 
@@ -1161,13 +1161,13 @@ export const P8_PINS_SURVIVE_WORKER_RESTART: TestCase = {
         // Stopped from chrome://serviceworker-internals rather than DevTools:
         // DevTools on an extension worker has no Stop button, and while it
         // is attached it keeps the worker alive, so idling out never happens.
-        `In the window that just opened, find the entry whose Script is **chrome-extension://${chrome.runtime.id}/background.js** and click its **Stop** button.`,
+        `In the window that just opened, find the entry whose Script is **chrome-extension://${chrome.runtime.id}/background.js** and click its **"Stop"** button.`,
         // Another copy of this sidebar in the same Chrome has an entry of its
         // own, and stopping that one leaves this extension's worker running
         `Match the extension id, not the name: search the page for **${chrome.runtime.id}**. Another copy of this sidebar (an older unpacked build or the store version) has an entry of its own, and stopping that one does nothing here.`,
-        'If that entry already shows **Running Status: STOPPED** (only a **Start** button), the worker has idled out and this step is done. Close any DevTools window open on the worker first - it keeps the worker running.',
-        'Do NOT click **Unregister** - it removes the worker\'s registration, which a stop does not. Do NOT reload the extension from chrome://extensions either - that reloads the whole extension, which repopulates everything anyway and makes this case prove nothing.',
-        'Come back to this window by clicking inside the sidebar, and click Resume below.',
+        'If that entry already shows **Running Status: STOPPED** (only a **"Start"** button), the worker has idled out and this step is done. Close any DevTools window open on the worker first - it keeps the worker running.',
+        'Do NOT click **"Unregister"** - it removes the worker\'s registration, which a stop does not. Do NOT reload the extension from chrome://extensions either - that reloads the whole extension, which repopulates everything anyway and makes this case prove nothing.',
+        'Come back to this window by clicking inside the sidebar, and click **"Resume"** below.',
       ],
       { external: 'stop-service-worker' }
     ),
@@ -1555,16 +1555,16 @@ export const P10_TWO_WINDOWS_STAY_IN_SYNC: TestCase = {
         'Open this extension\'s sidebar in the new window.',
         `Both pinned bars should already show two test pins, "${TEST_PINNED_PREFIX}P10 neighbour one" and "${TEST_PINNED_PREFIX}P10 neighbour two".`,
         'Drive only this window\'s test runner - both sidebars have their own.',
-        'Click Resume when both sidebars are open.',
+        'Click **"Resume"** when both sidebars are open.',
       ]
     ),
 
     pause(
       'Manual step: pin the page in the NEW window',
       [
-        'In the new window, pin the "Example Domain" tab: hover its row in that window\'s sidebar and click the pin button, or drag the row to the pinned bar.',
+        'In the new window, pin the "Example Domain" tab: hover its row in that window\'s sidebar and click its **"Pin"** button, or drag the row to the pinned bar.',
         'Do not add or remove any other pin, in either window.',
-        'Come back and click Resume.',
+        'Come back and click **"Resume"**.',
       ]
     ),
     assertOtherPinArrives(10000),
@@ -1577,7 +1577,7 @@ export const P10_TWO_WINDOWS_STAY_IN_SYNC: TestCase = {
       [
         'In the new window, drag the "Example Domain" pin to a different position among the pins, for example in front of the two test pins.',
         'Do not unpin it yet, that is the next step.',
-        'Come back and click Resume.',
+        'Come back and click **"Resume"**.',
       ]
     ),
     assertOtherPinMoved(10000),
@@ -1585,9 +1585,9 @@ export const P10_TWO_WINDOWS_STAY_IN_SYNC: TestCase = {
     pause(
       'Manual step: unpin that same pin in the NEW window',
       [
-        'In the new window, right-click the "Example Domain" pin and choose **Unpin**.',
+        'In the new window, right-click the "Example Domain" pin and choose **"Unpin"**.',
         'Make sure it actually disappears from that window\'s pinned bar before continuing.',
-        'Come back and click Resume.',
+        'Come back and click **"Resume"**.',
       ]
     ),
     assertOtherPinGone(10000),

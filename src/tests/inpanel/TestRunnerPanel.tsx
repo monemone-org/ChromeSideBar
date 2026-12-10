@@ -239,7 +239,9 @@ function linkifyInstructionUrls(text: string, keyPrefix: string): ReactNode[]
 // page somewhere else, or are read before the panel is closed.
 //
 // **double asterisks** render bold, for naming a button, menu item or
-// checkbox the tester has to find in Chrome's own UI.
+// checkbox the tester has to find in Chrome's own UI. A button or menu item
+// to press is also written in double quotes with a capital first letter,
+// e.g. **"Stop"**, so it reads as a label to look for.
 const INSTRUCTION_MARKUP_PATTERN = /`([^`]+)`|\*\*([^*]+)\*\*/g;
 
 /**
@@ -1384,7 +1386,7 @@ export const TestRunnerPanel = ({
                     {requiresManualSteps(testCase, manualMode) && (
                       <span
                         className="ml-1 px-1 rounded text-[10px] leading-4 flex-shrink-0 bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200"
-                        title="Pauses partway for something only Chrome itself or a person can do - the driver script (tools/run-inpanel-tests.mjs) does it when it runs the suite, otherwise you do it and click Resume"
+                        title={'Pauses partway for something only Chrome itself or a person can do - the driver script (tools/run-inpanel-tests.mjs) does it when it runs the suite, otherwise you do it and click "Resume"'}
                       >
                         ✋
                       </span>

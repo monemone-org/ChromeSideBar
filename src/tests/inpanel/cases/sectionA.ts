@@ -139,7 +139,7 @@ export const A3_BOOKMARK_MOVED_SIDEBAR_CLOSED: TestCase = {
       steps: [
         'Close the sidebar panel (Cmd+Shift+E or the toolbar icon).',
         `In Chrome's own tab strip, find the tab for "${testUrl('a3-bookmark')}".`,
-        `Drag it (or right-click → Add tab to group) into the "${TEST_SPACE_VIDEO_NAME}" group - there's already a dummy tab sitting in it.`,
+        `Drag it (or right-click → **"Add tab to group"**) into the "${TEST_SPACE_VIDEO_NAME}" group - there's already a dummy tab sitting in it.`,
         'Reopen the sidebar panel to resume.',
       ],
     }),
@@ -236,7 +236,7 @@ export const A5_BOOKMARK_TAB_UNGROUP: TestCase = {
     closedPanelStep('Ungroup the bookmark tab, panel closed', ungroupTabWhileClosed('tabClosed'), {
       steps: [
         'Close the sidebar panel (Cmd+Shift+E or the toolbar icon).',
-        `In Chrome's own tab strip, right-click the tab for "${testUrl('a5-closed')}" → Remove from group.`,
+        `In Chrome's own tab strip, right-click the tab for "${testUrl('a5-closed')}" → **"Remove from group"**.`,
         'If that option is greyed out, dragging the tab out of the group strip has the same effect.',
         'Reopen the sidebar panel to resume.',
       ],
@@ -270,7 +270,7 @@ export const A5B_REGULAR_TAB_UNGROUP: TestCase = {
     closedPanelStep('Ungroup the regular tab, panel closed', ungroupTabWhileClosed('tabClosed'), {
       steps: [
         'Close the sidebar panel (Cmd+Shift+E or the toolbar icon).',
-        `In Chrome's own tab strip, right-click the tab for "${testUrl('a5b-closed')}" → Remove from group.`,
+        `In Chrome's own tab strip, right-click the tab for "${testUrl('a5b-closed')}" → **"Remove from group"**.`,
         'If that option is greyed out, dragging the tab out of the group strip has the same effect.',
         'Reopen the sidebar panel to resume.',
       ],
@@ -307,7 +307,7 @@ export const A5C_PINNED_TAB_UNGROUP: TestCase = {
     closedPanelStep('Ungroup the pinned tab, panel closed', ungroupTabWhileClosed('tabClosed'), {
       steps: [
         'Close the sidebar panel (Cmd+Shift+E or the toolbar icon).',
-        `In Chrome's own tab strip, right-click the tab for "${testUrl('a5c-closed')}" → Remove from group.`,
+        `In Chrome's own tab strip, right-click the tab for "${testUrl('a5c-closed')}" → **"Remove from group"**.`,
         'If that option is greyed out, dragging the tab out of the group strip has the same effect.',
         'Reopen the sidebar panel to resume.',
       ],

@@ -381,7 +381,7 @@ export const B5B_DELETE_BOOKMARK_SIDEBAR_CLOSED: TestCase = {
     closedPanelStep('Delete the bookmark through chrome.bookmarks, panel closed', removeBookmarkWhileClosed('bm'), {
       steps: [
         'Close the sidebar panel (Cmd+Shift+E or the toolbar icon).',
-        'Open a new tab, type `chrome://bookmarks`, find "B5b bookmark" and **delete** it - through Chrome\'s own bookmark manager, not the extension\'s tree.',
+        'Open a new tab, type `chrome://bookmarks`, find "B5b bookmark", open its ⋮ menu and choose **"Delete"** - through Chrome\'s own bookmark manager, not the extension\'s tree.',
         'Reopen the sidebar panel to resume.',
       ],
     }),

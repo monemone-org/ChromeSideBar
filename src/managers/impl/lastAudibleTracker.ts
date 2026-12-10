@@ -55,7 +55,9 @@ export class LastAudibleTracker implements RoutedManager, LastAudibleTrackerApi
 
   /**
    * Returns lists of playing and recently-played audio tabs.
-   * - playingTabIds: currently audible tabs (ordered by play-start time)
+   * - playingTabIds: currently audible tabs. Tabs that stopped playing before
+   *   come first, most recently stopped first; tabs that never stopped follow
+   *   in tab strip order (only a stop is recorded, see setLastAudibleTabId)
    * - historyTabIds: recently stopped audio tabs (ordered by activation recency)
    *
    * Queries the window's tabs itself rather than being handed them, so the
