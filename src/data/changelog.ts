@@ -4,7 +4,7 @@
 export const CHANGELOG: Record<string, string[]> = {
   '1.0.384': [
     'New: the Space header shows how many tabs are open in the Space - turn it off with "Show Tab Count" in the header\'s "..." menu',
-    'Clicking the search button now puts the cursor straight into the search box',
+    'Improved: clicking the search button now puts the cursor straight into the search box',
   ],
   '1.0.350': [
     'New: pinned sites and bookmarks notice when their tab navigates away from the saved URL, with UI to go back to the saved URL or replace it with the current page',
