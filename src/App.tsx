@@ -287,9 +287,10 @@ const SpaceTitle: React.FC<SpaceTitleProps> = ({ onEditSpace, onDeleteSpace, onC
     />
   );
 
-  // "(8 tabs)" after the name, with the plain-words version as the tooltip
+  // "(8 tabs)" after the name, with the plain-words version as the tooltip.
+  // Hidden when the Space has no open tabs, so an empty Space shows just its name.
   const tabWord = tabCount === 1 ? 'tab' : 'tabs';
-  const countText = showTabCount ? `(${tabCount} ${tabWord})` : undefined;
+  const countText = showTabCount && tabCount > 0 ? `(${tabCount} ${tabWord})` : undefined;
   const countTitle = `${tabCount} open ${tabWord} in ${isAllSpace ? 'this window' : 'this Space'}`;
 
   return (

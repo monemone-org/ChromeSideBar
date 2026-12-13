@@ -380,7 +380,8 @@ export const F6_SEARCH_BUTTON_FOCUSES_INPUT: TestCase = {
 // tab outside the group still counts). Pinned-site tabs are not counted.
 // The count is read from the header's [data-tab-count] element, after the
 // Space name, as "(N tabs)". The header's "..." menu has a "Show Tab Count"
-// item that turns it on and off for every Space.
+// item that turns it on and off for every Space. A Space with no open tabs
+// shows no count at all.
 const F7_HEADER_MENU_BUTTON = 'button[aria-label="Space options"]';
 const F7_SHOW_COUNT_KEY = 'sidebar-show-space-tab-count';
 const F7_MENU_ITEM = 'Show Tab Count';
